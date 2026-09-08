@@ -111,5 +111,6 @@ struct MainTabView: View {
                 .tag(AppTab.profile)
         }
         .tint(.steakTint)
+        .scrollEdgeEffectHidden(true, for: .bottom)
     }
 }

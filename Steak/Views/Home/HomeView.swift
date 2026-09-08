@@ -49,7 +49,6 @@ struct HomeView: View {
                     .padding(.bottom, Layout.xxLarge)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .clipped()
             }
             .toolbar(.hidden, for: .navigationBar)
         }
