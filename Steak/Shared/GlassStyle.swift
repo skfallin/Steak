@@ -139,7 +139,7 @@ struct SteakIllustration: View {
         Image("SteakIllustration")
             .renderingMode(.original)
             .resizable()
-            .aspectRatio(1.25, contentMode: .fit)
+            .aspectRatio(contentMode: .fit)
             .accessibilityHidden(true)
     }
 }
