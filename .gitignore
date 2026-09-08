@@ -69,3 +69,18 @@ Local*.xcconfig
 # Graphify generated graph and local Codex integration
 /graphify-out/
 /AGENTS.md
+
+# Local artwork sources and generation artifacts
+/Art/
+*.blend
+*.blend[0-9]*
+*.glb
+*.gltf
+
+# Local Python scripts and caches (the app uses Swift)
+*.py
+*.pyc
+*.pyo
+__pycache__/
+.venv/
+venv/
