@@ -629,7 +629,7 @@ struct SearchResultRow: View {
                 if let kcal = product.kcalPer100g {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(kcal.kcalText)
-                            .font(.steak(.headline).monospacedDigit())
+                            .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
                         Text("kcal/100g")
                             .font(.steak(.caption2))
                             .foregroundStyle(.secondary)
