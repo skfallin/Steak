@@ -52,13 +52,13 @@ struct HomeView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .alert("Couldn't delete food", isPresented: Binding(
+        .alert("Eliminazione non riuscita", isPresented: Binding(
             get: { persistenceError != nil },
             set: { if !$0 { persistenceError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(persistenceError ?? "The food was not deleted. Please try again.")
+            Text(persistenceError ?? "L'alimento non è stato eliminato. Riprova.")
         }
         .sheet(item: $entryBeingEdited) { entry in
             EditFoodEntrySheet(entry: entry)
@@ -69,11 +69,10 @@ struct HomeView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("steak.")
-                    .font(.system(size: 48, weight: .black, design: .rounded))
-                    .tracking(-3)
+                    .font(.largeTitle.bold())
                     .foregroundStyle(Color.steakTint)
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.steak(.subheadline))
                     .foregroundStyle(Theme.muted)
             }
             Spacer()
@@ -87,15 +86,6 @@ struct HomeView: View {
 
     private var ringCard: some View {
         VStack(alignment: .leading, spacing: Layout.medium) {
-            HStack {
-                Text("Today's cut")
-                    .font(.title.weight(.black))
-                Spacer()
-                Image(systemName: "fork.knife")
-                    .font(.title3.weight(.heavy))
-            }
-            .foregroundStyle(.white)
-
             CalorieRing(consumed: consumed, goal: Double(profile?.dailyCalorieGoal ?? 2000))
                 .frame(maxWidth: .infinity)
                 .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 218)
@@ -117,19 +107,18 @@ struct HomeView: View {
 
     private var dailyStats: some View {
         Group {
-            statLine(label: "Eaten", value: "\(consumed.kcalText)", icon: "fork.knife")
-            statLine(label: "Goal", value: "\(profile?.dailyCalorieGoal ?? 2000)", icon: "target")
-            statLine(label: "Foods", value: "\(todayEntries.count)", icon: "square.stack")
+            statLine(label: "Assunte", value: consumed.kcalText)
+            statLine(label: "Obiettivo", value: Double(profile?.dailyCalorieGoal ?? 2000).kcalText)
         }
     }
 
-    private func statLine(label: String, value: String, icon: String) -> some View {
+    private func statLine(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label(label, systemImage: icon)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.white)
-            Text(value)
-                .font(.title3.weight(.black).monospacedDigit())
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.85))
+            Text("\(value) kcal")
+                .font(.title3.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -142,21 +131,13 @@ struct HomeView: View {
         let t = totals
 
         return VStack(alignment: .leading, spacing: Layout.large) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("The breakdown")
-                    .font(.title3.weight(.black))
-                Spacer()
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Text("Daily macros")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.muted)
-                }
-            }
+            Text("Macro")
+                .font(.title2.bold())
 
             VStack(spacing: Layout.medium) {
-                MacroBar(label: "Protein", value: t.protein, target: targets.protein, color: Theme.proteinColor)
-                MacroBar(label: "Carbs", value: t.carbs, target: targets.carbs, color: Theme.carbsColor)
-                MacroBar(label: "Fat", value: t.fat, target: targets.fat, color: Theme.fatColor)
+                MacroBar(label: "Proteine", value: t.protein, target: targets.protein, color: Theme.proteinColor)
+                MacroBar(label: "Carboidrati", value: t.carbs, target: targets.carbs, color: Theme.carbsColor)
+                MacroBar(label: "Grassi", value: t.fat, target: targets.fat, color: Theme.fatColor)
             }
         }
         .padding(Layout.xLarge)
@@ -166,12 +147,14 @@ struct HomeView: View {
     private var mealsSection: some View {
         VStack(alignment: .leading, spacing: Layout.large) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Food log")
-                    .font(.title2.weight(.black))
+                Text("Pasti di oggi")
+                    .font(.steak(.title2, weight: .bold))
                 Spacer()
-                Text(todayEntries.isEmpty ? "No entries" : "\(todayEntries.count) entries")
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
+                if !todayEntries.isEmpty {
+                    Text(todayEntries.count == 1 ? "1 voce" : "\(todayEntries.count) voci")
+                        .font(.steak(.caption))
+                        .foregroundStyle(Theme.muted)
+                }
             }
 
             if todayEntries.isEmpty {
@@ -191,15 +174,15 @@ struct HomeView: View {
     private var emptyState: some View {
         VStack(spacing: Layout.medium) {
             SteakIllustration().frame(width: 96)
-            Text("Your plate is empty")
-                .font(.title3.weight(.heavy))
-            Text("Scan a barcode or search for food to get started.")
-                .font(.caption)
+            Text("Oggi non hai registrato niente")
+                .font(.steak(.title3, weight: .semibold))
+            Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
+                .font(.subheadline)
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             Button(action: onAddTapped) {
-                Label("Log food", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
+                Label("Aggiungi alimento", systemImage: "plus")
+                    .font(.steak(.subheadline, weight: .semibold))
             }
             .buttonStyle(SteakButtonStyle())
             .tint(.steakTint)
@@ -214,7 +197,7 @@ struct HomeView: View {
     private func mealGroup(_ meal: MealType, entries: [FoodEntry]) -> some View {
         VStack(alignment: .leading, spacing: Layout.small) {
             Label(meal.label, systemImage: meal.icon)
-                .font(.subheadline.weight(.heavy))
+                .font(.headline)
                 .foregroundStyle(Color.steakTint)
                 .padding(.leading, 4)
 
@@ -248,23 +231,23 @@ struct HomeView: View {
         HStack(spacing: Layout.medium) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)
-                    .font(.body.weight(.bold))
+                    .font(.body)
                     .lineLimit(1)
                 if !entry.brand.isEmpty {
                     Text(entry.brand)
-                        .font(.caption)
+                        .font(.steak(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
                 Text(portionText(entry))
-                    .font(.caption.monospacedDigit())
+                    .font(.steak(.caption).monospacedDigit())
                     .foregroundStyle(Theme.muted)
             }
             Spacer()
             Text("\(entry.calories.kcalText)")
-                .font(.headline.monospacedDigit())
+                .font(.steak(.headline).monospacedDigit())
             Text("kcal")
-                .font(.caption2)
+                .font(.steak(.caption2))
                 .foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, Layout.large)
@@ -286,7 +269,7 @@ struct HomeView: View {
             try context.save()
         } catch {
             context.rollback()
-            persistenceError = "The food was not deleted. Please try again."
+            persistenceError = "L'alimento non è stato eliminato. Riprova."
         }
     }
 
@@ -319,10 +302,10 @@ private struct FoodEntrySwipeRow<Content: View>: View {
 
             content()
                 .offset(x: cardOffset)
-                .accessibilityAction(named: Text("Edit")) {
+                .accessibilityAction(named: Text("Modifica")) {
                     onEdit()
                 }
-                .accessibilityAction(named: Text("Delete")) {
+                .accessibilityAction(named: Text("Elimina")) {
                     onDelete()
                 }
                 .simultaneousGesture(swipeGesture)
@@ -335,13 +318,13 @@ private struct FoodEntrySwipeRow<Content: View>: View {
     private var actionButtons: some View {
         HStack(spacing: 8) {
             actionButton(
-                title: "Edit",
+                title: "Modifica",
                 icon: "pencil",
                 color: .steakTint,
                 action: onEdit
             )
             actionButton(
-                title: "Delete",
+                title: "Elimina",
                 icon: "trash",
                 color: .red,
                 action: onDelete
@@ -358,7 +341,7 @@ private struct FoodEntrySwipeRow<Content: View>: View {
                 Image(systemName: icon)
                     .font(.subheadline.weight(.bold))
                 Text(title)
-                    .font(.caption2.weight(.semibold))
+                    .font(.steak(.caption2, weight: .semibold))
             }
             .frame(width: 68, height: 48)
             .background(color.opacity(0.28), in: .rect(cornerRadius: 14))
@@ -366,7 +349,7 @@ private struct FoodEntrySwipeRow<Content: View>: View {
         .buttonStyle(.plain)
         .foregroundStyle(color)
         .accessibilityLabel(title)
-        .accessibilityHint("\(title) this food entry")
+        .accessibilityHint("\(title) questa voce")
     }
 
     private var swipeGesture: some Gesture {

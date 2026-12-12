@@ -24,45 +24,44 @@ struct CalorieRing: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(displayedAmount.kcalText)
                         .font(.largeTitle.weight(.black))
-                    Text(isOver ? "kcal over target" : "kcal left today")
+                    Text(isOver ? "kcal in più" : "kcal rimaste")
                         .font(.title3.weight(.bold))
                     ProgressView(value: progress).tint(.white)
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                calorieCut
+                ring
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isOver ? "Calories over target" : "Calories remaining")
-        .accessibilityValue("\(displayedAmount.kcalText) kilocalories")
+        .accessibilityLabel(isOver ? "Calorie oltre l'obiettivo" : "Calorie rimanenti")
+        .accessibilityValue("\(displayedAmount.kcalText) chilocalorie")
     }
 
-    private var calorieCut: some View {
+    private var ring: some View {
         ZStack {
-            SteakCut().fill(Theme.cutInk).offset(y: 6)
-            SteakCut().fill(Theme.cutPaper)
-            SteakCut().stroke(.white, lineWidth: 14)
-            SteakCut()
+            Circle().stroke(.white.opacity(0.25), lineWidth: 14)
+            Circle()
                 .trim(from: 0, to: progress)
-                .stroke(Theme.cutInk, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                .rotationEffect(.degrees(-90))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: progress)
 
             VStack(spacing: 0) {
                 Text(displayedAmount.kcalText)
-                    .font(.system(size: 62, weight: .black, design: .rounded))
-                    .tracking(-3)
+                    .font(.system(size: 62, weight: .black, design: .serif))
+                    .tracking(1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.45)
                     .contentTransition(.numericText())
-                Text(isOver ? "kcal over target" : "kcal left today")
+                Text(isOver ? "kcal in più" : "kcal rimaste")
                     .font(.subheadline.weight(.bold))
             }
-            .foregroundStyle(Theme.cutInk)
-            .padding(.horizontal, 48)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 30)
         }
-        .padding(10)
+        .padding(7)
     }
 }
 
@@ -98,9 +97,8 @@ struct MacroBar: View {
                             .fill(color)
                             .frame(width: geometry.size.width * progress)
                     }
-                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.outline, lineWidth: 1.5) }
             }
-            .frame(height: 13)
+            .frame(height: 10)
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: progress)
         }
         .accessibilityElement(children: .combine)
@@ -108,10 +106,10 @@ struct MacroBar: View {
 
     private var labels: some View {
         Group {
-            Text(label).font(.subheadline.weight(.heavy))
+            Text(label).font(.body)
             if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text("\(value.gramsText) / \(target.gramsText) g")
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(.subheadline.monospacedDigit())
         }
     }
 }

@@ -7,17 +7,16 @@ struct PortionPickerSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    @State private var gramsText: String = ""
+    @State private var portion: FoodPortion
     @State private var mealType: MealType = MealType.suggested()
     @State private var saveError: String?
 
-    private var grams: Double? {
-        let trimmed = gramsText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value = Double(trimmed.replacingOccurrences(of: ",", with: ".")), value.isFinite else {
-            return nil
-        }
-        return value
+    init(product: OFFProduct) {
+        self.product = product
+        _portion = State(initialValue: FoodPortion(servingGrams: product.servingQuantityGrams))
     }
+
+    private var grams: Double? { portion.grams }
 
     private var scaled: (calories: Double, protein: Double, carbs: Double, fat: Double) {
         guard let grams, NutritionSafety.isValidServingGrams(grams) else {
@@ -50,28 +49,41 @@ struct PortionPickerSheet: View {
                     header
 
                     VStack(spacing: 14) {
-                        HStack {
-                            Text("Amount")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            TextField("100", text: $gramsText)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .font(.title3.weight(.semibold).monospacedDigit())
-                                .frame(width: 90)
-                            Text("g")
-                                .foregroundStyle(.secondary)
+                        if portion.servingGrams != nil {
+                            Picker("Unità", selection: Binding(
+                                get: { portion.unit },
+                                set: { portion.selectUnit($0) }
+                            )) {
+                                Text("Grammi").tag(FoodPortion.Unit.grams)
+                                Text("Porzioni").tag(FoodPortion.Unit.servings)
+                            }
+                            .pickerStyle(.segmented)
                         }
 
-                        if let serving = product.servingQuantityGrams, NutritionSafety.isValidServingGrams(serving) {
-                            Button {
-                                gramsText = serving.gramsText
-                            } label: {
-                                Label(
-                                    "1 serving (\(serving.gramsText) g)",
-                                    systemImage: "arrow.uturn.backward.circle"
-                                )
-                                .font(.subheadline)
+                        HStack {
+                            Text(portion.unit == .servings ? "Porzioni" : "Quantità")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            TextField(portion.unit == .servings ? "1" : "100", text: $portion.amountText)
+                                .keyboardType(.decimalPad)
+                                .accessibilityLabel(portion.unit == .servings ? "Numero di porzioni" : "Quantità in grammi")
+                                .multilineTextAlignment(.trailing)
+                                .font(.steak(.title3, weight: .semibold).monospacedDigit())
+                                .frame(width: 90)
+                            if portion.unit == .grams {
+                                Text("g")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        if let serving = portion.servingGrams {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("1 porzione = \(serving.formatted()) g")
+                                    .font(.steak(.subheadline))
+                                if portion.unit == .servings, let grams {
+                                    Text("Totale: \(grams.formatted()) g")
+                                        .font(.steak(.subheadline, weight: .semibold))
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -81,49 +93,50 @@ struct PortionPickerSheet: View {
 
                     previewCard
 
-                    Picker("Meal", selection: $mealType) {
+                    Picker("Pasto", selection: $mealType) {
                         ForEach(MealType.allCases) { meal in
                             Label(meal.label, systemImage: meal.icon).tag(meal)
                         }
                     }
                     .pickerStyle(.segmented)
-
-                    addButton
                 }
                 .padding(20)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Pinned so the action stays visible at the medium detent.
+            .safeAreaInset(edge: .bottom) {
+                addButton
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(Theme.paper)
+            }
             .background(Theme.paper)
-            .navigationTitle("Add food")
+            .navigationTitle("Aggiungi alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Annulla") { dismiss() }
                 }
             }
         }
-        .onAppear {
-            let initial = product.servingQuantityGrams.flatMap { NutritionSafety.isValidServingGrams($0) ? $0 : nil } ?? 100
-            gramsText = initial.gramsText
-        }
-        .alert("Couldn't save food", isPresented: Binding(
+        .alert("Salvataggio non riuscito", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(saveError ?? "Check the portion and nutrition values, then try again.")
+            Text(saveError ?? "Controlla porzione e valori nutrizionali, poi riprova.")
         }
     }
 
     private var header: some View {
         VStack(spacing: 4) {
             Text(product.name)
-                .font(.headline)
+                .font(.steak(.headline))
                 .multilineTextAlignment(.center)
             if !product.brand.isEmpty {
                 Text(product.brand)
-                    .font(.subheadline)
+                    .font(.steak(.subheadline))
                     .foregroundStyle(.secondary)
             }
         }
@@ -134,7 +147,7 @@ struct PortionPickerSheet: View {
         VStack(spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text(scaled.calories.kcalText)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.largeTitle.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())
                 Text("kcal")
                     .foregroundStyle(.secondary)
@@ -145,7 +158,7 @@ struct PortionPickerSheet: View {
             HStack(spacing: 0) {
                 macroPill("P", value: scaled.protein, color: Theme.proteinColor)
                 macroPill("C", value: scaled.carbs, color: Theme.carbsColor)
-                macroPill("F", value: scaled.fat, color: Theme.fatColor)
+                macroPill("G", value: scaled.fat, color: Theme.fatColor)
             }
         }
         .padding(18)
@@ -155,18 +168,18 @@ struct PortionPickerSheet: View {
     private func macroPill(_ label: String, value: Double, color: Color) -> some View {
         VStack(spacing: 2) {
             Text(label)
-                .font(.caption2.weight(.bold))
+                .font(.subheadline)
                 .foregroundStyle(color)
             Text("\(value.gramsText) g")
-                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .font(.steak(.subheadline, weight: .semibold).monospacedDigit())
         }
         .frame(maxWidth: .infinity)
     }
 
     private var addButton: some View {
         Button(action: addEntry) {
-            Label("Add to \(mealType.label)", systemImage: "plus")
-                .font(.headline)
+            Label("Aggiungi a \(mealType.label)", systemImage: "plus")
+                .font(.steak(.headline))
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
         }
@@ -176,7 +189,7 @@ struct PortionPickerSheet: View {
 
     private func addEntry() {
         guard let grams, NutritionSafety.isValidServingGrams(grams) else {
-            saveError = "Enter a portion between 1 and 10,000 g."
+            saveError = "Inserisci una porzione tra 1 e 10.000 g."
             return
         }
         let values = product.scaled(grams: grams)
@@ -186,7 +199,7 @@ struct PortionPickerSheet: View {
             carbs: values.carbs,
             fat: values.fat
         ) else {
-            saveError = "This product's nutrition values are not safe to save."
+            saveError = "I valori nutrizionali di questo prodotto non sono affidabili e non si possono salvare."
             return
         }
 
@@ -199,7 +212,7 @@ struct PortionPickerSheet: View {
             carbs: values.carbs,
             fat: values.fat,
             grams: grams,
-            servingLabel: "",
+            servingLabel: servingLabel,
             mealType: mealType
         )
         modelContext.insert(entry)
@@ -208,7 +221,13 @@ struct PortionPickerSheet: View {
             dismiss()
         } catch {
             modelContext.rollback()
-            saveError = "Your food could not be saved. Please try again."
+            saveError = "L'alimento non è stato salvato. Riprova."
         }
+    }
+
+    private var servingLabel: String {
+        guard portion.unit == .servings, let amount = portion.amount, let grams else { return "" }
+        let unit = amount == 1 ? "porzione" : "porzioni"
+        return "\(amount.formatted()) \(unit) (\(grams.formatted()) g)"
     }
 }

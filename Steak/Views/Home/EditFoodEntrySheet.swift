@@ -25,7 +25,7 @@ struct EditFoodEntrySheet: View {
         originalCarbs = entry.carbs
         originalFat = entry.fat
         _mealType = State(initialValue: entry.mealType)
-        _gramsText = State(initialValue: String(entry.grams))
+        _gramsText = State(initialValue: entry.grams.inputText)
     }
 
     private var hasValidNutritionBaseline: Bool {
@@ -38,19 +38,14 @@ struct EditFoodEntrySheet: View {
     }
 
     private var canEditGrams: Bool {
-        entry.barcode != nil
-            && NutritionSafety.isValidServingGrams(originalGrams)
-            && hasValidNutritionBaseline
+        NutritionSafety.isValidServingGrams(originalGrams) && hasValidNutritionBaseline
     }
 
     private var gramsUnavailableMessage: String {
-        if entry.barcode == nil {
-            return "Grams can only be edited for scanned entries."
-        }
         if !NutritionSafety.isValidServingGrams(originalGrams) {
-            return "Grams can't be edited because this entry has no valid original amount."
+            return "I grammi non si possono modificare perché questa voce non ha una quantità originale valida."
         }
-        return "Grams can't be edited because this entry has invalid original nutrition."
+        return "I grammi non si possono modificare perché i valori nutrizionali originali di questa voce non sono validi."
     }
 
     private var grams: Double? {
@@ -94,7 +89,8 @@ struct EditFoodEntrySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Food") {
+                Group {
+                Section("Alimento") {
                     Text(entry.name)
                     if !entry.brand.isEmpty {
                         Text(entry.brand)
@@ -102,10 +98,10 @@ struct EditFoodEntrySheet: View {
                     }
                 }
 
-                Section("Amount") {
+                Section("Quantità") {
                     if canEditGrams {
                         HStack {
-                            Text("Grams")
+                            Text("Grammi")
                             Spacer()
                             TextField("0", text: $gramsText)
                                 .keyboardType(.decimalPad)
@@ -120,37 +116,39 @@ struct EditFoodEntrySheet: View {
                     }
                 }
 
-                Section("Meal") {
-                    Picker("Meal", selection: $mealType) {
+                Section("Pasto") {
+                    Picker("Pasto", selection: $mealType) {
                         ForEach(MealType.allCases) { meal in
                             Label(meal.label, systemImage: meal.icon).tag(meal)
                         }
                     }
                     .pickerStyle(.menu)
                 }
+                }
+                .listRowBackground(Theme.surface)
             }
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("Edit food")
+            .navigationTitle("Modifica alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Annulla") { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") { save() }
-                        .font(.body.weight(.semibold))
+                    Button("Salva") { save() }
+                        .font(.steak(.body, weight: .semibold))
                         .disabled(!canSave)
                 }
             }
         }
-        .alert("Couldn't save food", isPresented: Binding(
+        .alert("Salvataggio non riuscito", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(saveError ?? "Check the meal and grams, then try again.")
+            Text(saveError ?? "Controlla pasto e grammi, poi riprova.")
         }
     }
 
@@ -161,13 +159,13 @@ struct EditFoodEntrySheet: View {
 
         if canEditGrams {
             guard let grams, NutritionSafety.isValidServingGrams(grams) else {
-                saveError = "Enter a portion between 1 and 10,000 g."
+                saveError = "Inserisci una porzione tra 1 e 10.000 g."
                 return
             }
             gramsChanged = grams != originalGrams
             if gramsChanged {
                 guard let scaledNutrition else {
-                    saveError = "This portion produces invalid nutrition values."
+                    saveError = "Questa porzione dà valori nutrizionali non validi."
                     return
                 }
                 updatedNutrition = scaledNutrition
@@ -191,7 +189,7 @@ struct EditFoodEntrySheet: View {
             dismiss()
         } catch {
             modelContext.rollback()
-            saveError = "Your food could not be saved. Please try again."
+            saveError = "L'alimento non è stato salvato. Riprova."
         }
     }
 }

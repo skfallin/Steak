@@ -7,8 +7,8 @@ enum Sex: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
-        case .male: return "Male"
-        case .female: return "Female"
+        case .male: return "Maschio"
+        case .female: return "Femmina"
         }
     }
 }
@@ -29,21 +29,21 @@ enum ActivityLevel: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
-        case .sedentary: return "Sedentary"
-        case .light: return "Lightly active"
-        case .moderate: return "Moderately active"
-        case .active: return "Very active"
-        case .veryActive: return "Extremely active"
+        case .sedentary: return "Sedentario"
+        case .light: return "Poco attivo"
+        case .moderate: return "Moderatamente attivo"
+        case .active: return "Molto attivo"
+        case .veryActive: return "Estremamente attivo"
         }
     }
 
     var detail: String {
         switch self {
-        case .sedentary: return "Desk job, little exercise"
-        case .light: return "Exercise 1–3 days/week"
-        case .moderate: return "Exercise 3–5 days/week"
-        case .active: return "Exercise 6–7 days/week"
-        case .veryActive: return "Physical job or daily training"
+        case .sedentary: return "Lavoro d'ufficio, poco esercizio"
+        case .light: return "Allenamento 1–3 giorni a settimana"
+        case .moderate: return "Allenamento 3–5 giorni a settimana"
+        case .active: return "Allenamento 6–7 giorni a settimana"
+        case .veryActive: return "Lavoro fisico o allenamento quotidiano"
         }
     }
 }
@@ -62,9 +62,9 @@ enum Goal: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
-        case .lose: return "Lose weight"
-        case .maintain: return "Maintain"
-        case .gain: return "Gain muscle"
+        case .lose: return "Perdere peso"
+        case .maintain: return "Mantenere il peso"
+        case .gain: return "Aumentare massa"
         }
     }
 }
@@ -75,8 +75,8 @@ enum UnitsSystem: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
-        case .metric: return "Metric (kg · cm)"
-        case .imperial: return "Imperial (lb · ft)"
+        case .metric: return "Metrico (kg · cm)"
+        case .imperial: return "Imperiale (lb · ft)"
         }
     }
 }

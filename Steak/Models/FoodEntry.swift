@@ -7,10 +7,10 @@ enum MealType: String, CaseIterable, Identifiable, Codable {
 
     var label: String {
         switch self {
-        case .breakfast: return "Breakfast"
-        case .lunch: return "Lunch"
-        case .dinner: return "Dinner"
-        case .snack: return "Snacks"
+        case .breakfast: return "Colazione"
+        case .lunch: return "Pranzo"
+        case .dinner: return "Cena"
+        case .snack: return "Spuntini"
         }
     }
 

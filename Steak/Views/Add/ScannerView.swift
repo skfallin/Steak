@@ -14,10 +14,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
     static let symbologies: [VNBarcodeSymbology] = [
         .ean13,
         .ean8,
-        .upce,
-        .itf14,
-        .gs1DataBar,
-        .code128
+        .upce
     ]
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
@@ -43,7 +40,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         // present a spurious permission prompt if started.
         context.coordinator.update(scanner: controller, regionOfInterest: regionOfInterest, isActive: false)
         Self.log("scanner unavailable: simulator")
-        context.coordinator.scheduleError("Barcode scanning is unavailable in the simulator.")
+        context.coordinator.scheduleError("La scansione dei codici a barre non è disponibile nel simulatore.")
         #else
         context.coordinator.update(scanner: controller, regionOfInterest: regionOfInterest, isActive: isActive)
         #endif
@@ -60,11 +57,11 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
     private static func message(for error: DataScannerViewController.ScanningUnavailable) -> String {
         switch error {
         case .unsupported:
-            "Barcode scanning isn't supported on this device."
+            "Questo dispositivo non supporta la scansione dei codici a barre."
         case .cameraRestricted:
-            "Camera access is restricted. Enable it in Settings to scan barcodes."
+            "L'accesso alla fotocamera è limitato. Attivalo in Impostazioni per leggere i codici a barre."
         @unknown default:
-            "Barcode scanning is temporarily unavailable. Try again."
+            "La scansione è temporaneamente non disponibile. Riprova."
         }
     }
 
@@ -88,6 +85,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         private var roiRetryScheduled = false
         private var roiRetryGeneration = 0
         private var lastROILog: String?
+        private var lastAcceptedCode: String?
+        private var sameCodeIgnoredUntil = Date.distantPast
 
         init(onCode: @escaping (String, VNBarcodeSymbology) -> Void, onError: @escaping (String?) -> Void) {
             self.onCode = onCode
@@ -139,6 +138,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             latestRegionOfInterest = regionOfInterest
             isScannerRequested = true
             if becameActive {
+                // The product just handled is usually still in view when scanning resumes.
+                sameCodeIgnoredUntil = Date().addingTimeInterval(3)
                 invalidateRegionOfInterestRetry()
                 resetRegionOfInterestState()
             }
@@ -176,6 +177,17 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.errorDeliveryGeneration == generation else { return }
                 self.onError(error)
+            }
+        }
+
+        /// Shows a message that clears itself, so one bad read doesn't stick on screen.
+        private func showTransientError(_ message: String) {
+            errorDeliveryGeneration += 1
+            let generation = errorDeliveryGeneration
+            onError(message)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                guard let self, self.errorDeliveryGeneration == generation else { return }
+                self.onError(nil)
             }
         }
 
@@ -263,13 +275,13 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         private func startScanningIfPossible(_ scanner: DataScannerViewController) {
             guard DataScannerViewController.isSupported else {
                 BarcodeScannerView.log("scanner unavailable: unsupported device")
-                scheduleError("Barcode scanning isn't supported on this device.")
+                scheduleError("Questo dispositivo non supporta la scansione dei codici a barre.")
                 return
             }
 
             guard DataScannerViewController.isAvailable else {
                 BarcodeScannerView.log("scanner unavailable: camera unavailable")
-                scheduleError("Camera is unavailable. Close other camera apps and try again.")
+                scheduleError("La fotocamera non è disponibile. Chiudi le altre app che la usano e riprova.")
                 return
             }
 
@@ -287,7 +299,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
                 scheduleError(BarcodeScannerView.message(for: error))
             } catch {
                 BarcodeScannerView.log("scanner unavailable: \(String(reflecting: type(of: error))): \(String(describing: error))")
-                scheduleError("Couldn't start the camera scanner. Try again.")
+                scheduleError("Non è stato possibile avviare lo scanner. Riprova.")
             }
         }
 
@@ -318,26 +330,18 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
                         ? "UPC-E expansion or GTIN checksum validation failed"
                         : "canonical GTIN checksum validation failed"
                     BarcodeScannerView.log("candidate rejected: \(code), reason: \(reason)")
-                    onError("That barcode is not a supported product code.")
+                    showTransientError("Questo codice a barre non è un codice prodotto supportato.")
                     return
                 }
+                if normalized == lastAcceptedCode, Date() < sameCodeIgnoredUntil { continue }
 
+                lastAcceptedCode = normalized
                 BarcodeScannerView.log("accepted candidate: \(normalized)")
                 deactivate(scanner: scanner)
                 onCode(normalized, symbology)
                 return
             }
         }
-    }
-}
-
-extension RecognizedItem {
-    var barcodePayload: (String, VNBarcodeSymbology)? {
-        if case .barcode(let barcode) = self {
-            guard let payload = barcode.payloadStringValue else { return nil }
-            return (payload, barcode.observation.symbology)
-        }
-        return nil
     }
 }
 
@@ -364,24 +368,31 @@ enum CameraPermission {
 // MARK: - Torch button
 
 struct TorchButton: View {
+    let isScannerActive: Bool
     @State private var isOn = false
 
     var body: some View {
         Button(action: toggleTorch) {
-            Image(systemName: isOn ? "bolt.fill" : "bolt.slash.fill")
+            Image(systemName: isOn ? "flashlight.on.fill" : "flashlight.off.fill")
                 .font(.body.weight(.semibold))
                 .frame(width: 44, height: 44)
         }
         .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Torcia")
+        .accessibilityValue(isOn ? "Accesa" : "Spenta")
+        // The torch goes out with the capture session.
+        .onChange(of: isScannerActive) { _, active in
+            if !active { isOn = false }
+        }
     }
 
     private func toggleTorch() {
         guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
         do {
             try device.lockForConfiguration()
-            device.torchMode = isOn ? .off : .on
+            device.torchMode = device.torchMode == .on ? .off : .on
+            isOn = device.torchMode == .on
             device.unlockForConfiguration()
-            isOn.toggle()
         } catch {
             // Torch unavailable; ignore.
         }

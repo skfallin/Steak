@@ -22,11 +22,11 @@ struct ProfileView: View {
                     if let profile {
                         content(profile)
                     } else {
-                        ContentUnavailableView("No profile", systemImage: "person.crop.circle.badge.questionmark")
+                        ContentUnavailableView("Nessun profilo", systemImage: "person.crop.circle.badge.questionmark")
                     }
                 }
             }
-            .navigationTitle("Your recipe")
+            .navigationTitle("Profilo")
             .tint(.steakTint)
         }
     }
@@ -36,10 +36,10 @@ struct ProfileView: View {
             Section {
                 HStack(spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(profile.name.isEmpty ? "Your profile" : profile.name)
-                            .font(.largeTitle.weight(.black))
-                        Text("Your body. Your goals.")
-                            .font(.subheadline.weight(.semibold))
+                        Text(profile.name.isEmpty ? "Il tuo profilo" : profile.name)
+                            .font(.title2.bold())
+                        Text("\(Double(profile.dailyCalorieGoal).kcalText) kcal al giorno")
+                            .font(.steak(.subheadline))
                     }
                     .foregroundStyle(.white)
                     Spacer(minLength: 0)
@@ -48,14 +48,19 @@ struct ProfileView: View {
                 .padding(.vertical, 14)
             }
             .listRowBackground(Color.steakAccent)
-            appearanceSection
-            profileSection(profile)
-            planSection(profile)
-            unitsSection(profile)
-            dataSection
-            aboutSection
+            Group {
+                appearanceSection
+                profileSection(profile)
+                planSection(profile)
+                unitsSection(profile)
+                dataSection
+                aboutSection
+            }
+            .listRowBackground(Theme.surface)
         }
         .steakForm()
+        // The decimal pad has no return key; scrolling ends editing and commits.
+        .scrollDismissesKeyboard(.immediately)
         .contentMargins(.top, Layout.small, for: .scrollContent)
     }
 
@@ -63,29 +68,29 @@ struct ProfileView: View {
 
     private var appearanceSection: some View {
         Section {
-            Picker("Theme", selection: $appearance) {
+            Picker("Tema", selection: $appearance) {
                 ForEach(AppAppearance.allCases) { option in
                     Text(option.label).tag(option)
                 }
             }
             .pickerStyle(.menu)
         } header: {
-            Text("Appearance")
+            Text("Aspetto")
         } footer: {
-            Text("System follows your device's appearance.")
+            Text("Sistema segue l'aspetto del dispositivo.")
         }
     }
 
     private func profileSection(_ profile: UserProfile) -> some View {
-        Section("Profile") {
+        Section("Profilo") {
             HStack {
-                Text("Name")
+                Text("Nome")
                 Spacer()
-                TextField("Name", text: persistedBinding(profile, keyPath: \.name))
+                TextField("Nome", text: persistedBinding(profile, keyPath: \.name))
                     .multilineTextAlignment(.trailing)
             }
 
-            Picker("Sex", selection: persistedBinding(profile, keyPath: \.sex)) {
+            Picker("Sesso", selection: persistedBinding(profile, keyPath: \.sex)) {
                 ForEach(Sex.allCases) { sex in
                     Text(sex.label).tag(sex)
                 }
@@ -93,18 +98,17 @@ struct ProfileView: View {
 
             Stepper(value: persistedBinding(profile, keyPath: \.age), in: 5...120) {
                 HStack {
-                    Text("Age")
+                    Text("Età")
                     Spacer()
                     Text("\(profile.age)")
                         .foregroundStyle(Theme.muted)
                 }
             }
 
-            unitAwareField(
-                label: "Height",
+            UnitAwareNumberField(
+                label: "Altezza",
                 value: profile.heightCm,
                 display: { Units.displayHeight(cm: $0, system: profile.units) },
-                placeholder: Units.heightPlaceholder(system: profile.units),
                 commit: { text in
                     if let cm = Units.parseHeightToCm(text, system: profile.units), (80..<260).contains(cm) {
                         updateProfile(profile, keyPath: \.heightCm, value: cm)
@@ -112,11 +116,10 @@ struct ProfileView: View {
                 }
             )
 
-            unitAwareField(
-                label: "Weight",
+            UnitAwareNumberField(
+                label: "Peso",
                 value: profile.weightKg,
                 display: { Units.displayWeight(kg: $0, system: profile.units) },
-                placeholder: Units.weightPlaceholder(system: profile.units),
                 commit: { text in
                     if let kg = Units.parseWeightToKg(text, system: profile.units), (25..<500).contains(kg) {
                         updateProfile(profile, keyPath: \.weightKg, value: kg)
@@ -127,25 +130,25 @@ struct ProfileView: View {
     }
 
     private func planSection(_ profile: UserProfile) -> some View {
-        Section("Plan") {
-            Picker("Activity", selection: persistedBinding(profile, keyPath: \.activity)) {
+        Section("Piano") {
+            Picker("Attività", selection: persistedBinding(profile, keyPath: \.activity)) {
                 ForEach(ActivityLevel.allCases) { level in
                     Text(level.label).tag(level)
                 }
             }
 
-            Picker("Goal", selection: persistedBinding(profile, keyPath: \.goal)) {
+            Picker("Obiettivo", selection: persistedBinding(profile, keyPath: \.goal)) {
                 ForEach(Goal.allCases) { goal in
                     Text(goal.label).tag(goal)
                 }
             }
 
-            LabeledContent("Maintenance") {
+            LabeledContent("Mantenimento") {
                 Text("\(CalorieCalculator.tdee(profile: profile).kcalText) kcal")
                     .foregroundStyle(Theme.muted)
             }
 
-            Toggle("Custom daily target", isOn: Binding(
+            Toggle("Obiettivo personalizzato", isOn: Binding(
                 get: { profile.manualCalorieGoal != nil },
                 set: { on in
                     updateProfile(
@@ -168,24 +171,24 @@ struct ProfileView: View {
                     }
                 ), in: 1000...6000, step: 50) {
                     HStack {
-                        Text("Daily target")
+                        Text("Obiettivo giornaliero")
                         Spacer()
                         Text("\(manual) kcal")
                             .foregroundStyle(Theme.muted)
                     }
                 }
             } else {
-                LabeledContent("Daily target") {
+                LabeledContent("Obiettivo giornaliero") {
                     Text("\(profile.dailyCalorieGoal) kcal")
-                        .fontWeight(.semibold)
+                        .font(.steak(.body, weight: .semibold))
                 }
             }
         }
     }
 
     private func unitsSection(_ profile: UserProfile) -> some View {
-        Section("Units") {
-            Picker("Measurement", selection: persistedBinding(profile, keyPath: \.units)) {
+        Section("Unità") {
+            Picker("Misure", selection: persistedBinding(profile, keyPath: \.units)) {
                 ForEach(UnitsSystem.allCases) { system in
                     Text(system.label).tag(system)
                 }
@@ -196,8 +199,8 @@ struct ProfileView: View {
     }
 
     private var dataSection: some View {
-        Section("Data") {
-            LabeledContent("Logged foods") {
+        Section("Dati") {
+            LabeledContent("Alimenti registrati") {
                 Text("\(allEntries.count)")
                     .foregroundStyle(Theme.muted)
             }
@@ -205,70 +208,55 @@ struct ProfileView: View {
             Button(role: .destructive) {
                 showWipeConfirm = true
             } label: {
-                Text("Delete all logged foods")
+                Text("Elimina tutti gli alimenti")
             }
 
             Button(role: .destructive) {
                 showResetConfirm = true
             } label: {
-                Text("Reset app & redo onboarding")
+                Text("Azzera l'app e rifai la configurazione")
             }
         }
         .confirmationDialog(
-            "Delete every logged food?",
+            "Eliminare tutti gli alimenti registrati?",
             isPresented: $showWipeConfirm,
             titleVisibility: .visible
         ) {
-            Button("Delete all", role: .destructive) { wipeEntries() }
+            Button("Elimina tutto", role: .destructive) { wipeEntries() }
         } message: {
-            Text("This removes your entire food history. Your profile stays.")
+            Text("Tutta la cronologia degli alimenti verrà eliminata. Il profilo resta.")
         }
         .confirmationDialog(
-            "Reset the app?",
+            "Azzerare l'app?",
             isPresented: $showResetConfirm,
             titleVisibility: .visible
         ) {
-            Button("Reset everything", role: .destructive) { resetAll() }
+            Button("Azzera tutto", role: .destructive) { resetAll() }
         } message: {
-            Text("Your profile and history will be erased and onboarding starts again.")
+            Text("Profilo e cronologia verranno cancellati e la configurazione ripartirà da capo.")
         }
-        .alert("Couldn't update data", isPresented: Binding(
+        .alert("Dati non aggiornati", isPresented: Binding(
             get: { persistenceError != nil },
             set: { if !$0 { persistenceError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(persistenceError ?? "Your data was not changed. Please try again.")
+            Text(persistenceError ?? "I dati non sono stati modificati. Riprova.")
         }
     }
 
     private var aboutSection: some View {
-        Section("About") {
-            LabeledContent("Version") {
+        Section("Info") {
+            LabeledContent("Versione") {
                 Text(appVersion).foregroundStyle(Theme.muted)
             }
-            LabeledContent("Food data") {
+            LabeledContent("Dati alimenti") {
                 Link("Open Food Facts", destination: URL(string: "https://world.openfoodfacts.org")!)
             }
         }
     }
 
     // MARK: - Helpers
-
-    private func unitAwareField(
-        label: String,
-        value: Double,
-        display: @escaping (Double) -> String,
-        placeholder: String,
-        commit: @escaping (String) -> Void
-    ) -> some View {
-        UnitAwareNumberField(
-            label: label,
-            value: value,
-            display: display,
-            commit: commit
-        )
-    }
 
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -295,7 +283,7 @@ struct ProfileView: View {
             try modelContext.save()
         } catch {
             modelContext.rollback()
-            persistenceError = "Your profile change was not saved. Please try again."
+            persistenceError = "La modifica al profilo non è stata salvata. Riprova."
         }
     }
 
@@ -321,68 +309,35 @@ struct ProfileView: View {
             try modelContext.save()
         } catch {
             modelContext.rollback()
-            persistenceError = "Your data was not changed. Please try again."
+            persistenceError = "I dati non sono stati modificati. Riprova."
         }
     }
 }
 
-extension View {
-    /// Simple placeholder overlay for plain TextFields.
-    @ViewBuilder
-    func placeholder(when condition: Bool, @ViewBuilder content: () -> some View) -> some View {
-        overlay(alignment: .trailing) {
-            if condition { content().allowsHitTesting(false) }
-        }
-    }
-}
-
-/// Numeric field that shows the current value in the user's units and
-/// commits an edited value when submitted.
+/// Numeric field whose placeholder is the current value in the user's units;
+/// a typed value is committed when the field loses focus.
 private struct UnitAwareNumberField: View {
     let label: String
     let value: Double
     let display: (Double) -> String
     let commit: (String) -> Void
 
-    @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack {
-            Text(label)
-            Spacer()
-            if isEditing {
-                TextField("", text: $draft)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .focused($focused)
-                    .frame(width: 110)
-                    .onSubmit(submit)
-                    .submitLabel(.done)
-            } else {
-                Button {
-                    draft = ""
-                    isEditing = true
-                    focused = true
-                } label: {
-                    Text(display(value))
-                        .foregroundStyle(Theme.muted)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Edit \(label)")
-                .accessibilityValue(display(value))
-            }
+        LabeledContent(label) {
+            TextField("", text: $draft, prompt: Text(display(value)).foregroundStyle(Theme.muted))
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .focused($focused)
+                .accessibilityLabel(label)
+                .accessibilityValue(draft.isEmpty ? display(value) : draft)
         }
         .onChange(of: focused) { _, isFocused in
-            if !isFocused && isEditing { submit() }
+            guard !isFocused, !draft.isEmpty else { return }
+            commit(draft)
+            draft = ""
         }
-    }
-
-    private func submit() {
-        commit(draft)
-        isEditing = false
-        draft = ""
     }
 }

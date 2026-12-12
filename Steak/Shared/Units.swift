@@ -40,14 +40,6 @@ enum Units {
         }
     }
 
-    static func weightPlaceholder(system: UnitsSystem) -> String {
-        system == .metric ? "70" : "155"
-    }
-
-    static func heightPlaceholder(system: UnitsSystem) -> String {
-        system == .metric ? "175" : "510"
-    }
-
     private static func parse(_ text: String) -> Double? {
         guard let value = Double(text.replacingOccurrences(of: ",", with: ".")
             .trimmingCharacters(in: .whitespaces)), value.isFinite else {

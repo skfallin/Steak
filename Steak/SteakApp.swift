@@ -12,6 +12,14 @@ struct SteakApp: App {
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
+        // Navigation bar titles are UIKit-drawn and ignore `.fontDesign`.
+        func serif(_ style: UIFont.TextStyle) -> UIFont {
+            let base = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style)
+            let descriptor = base.withSymbolicTraits(.traitBold) ?? base
+            return UIFont(descriptor: descriptor.withDesign(.serif) ?? descriptor, size: 0)
+        }
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: serif(.largeTitle)]
+        UINavigationBar.appearance().titleTextAttributes = [.font: serif(.headline)]
     }
 
     var body: some Scene {
@@ -20,8 +28,8 @@ struct SteakApp: App {
                 .modelContainer(container)
                 .tint(.steakTint)
                 .preferredColorScheme(appearance.colorScheme)
-                .fontDesign(.rounded)
                 .foregroundStyle(Theme.ink)
+                .fontDesign(.serif)
         }
     }
 }
@@ -99,15 +107,15 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             HomeView(onAddTapped: { selection = .add })
-                .tabItem { Label("Diary", systemImage: "fork.knife") }
+                .tabItem { Label("Diario", systemImage: "fork.knife") }
                 .tag(AppTab.home)
 
             AddView()
-                .tabItem { Label("Add food", systemImage: "plus") }
+                .tabItem { Label("Aggiungi", systemImage: "plus") }
                 .tag(AppTab.add)
 
             ProfileView()
-                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
+                .tabItem { Label("Profilo", systemImage: "person.crop.circle") }
                 .tag(AppTab.profile)
         }
         .tint(.steakTint)

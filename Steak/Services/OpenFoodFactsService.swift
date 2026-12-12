@@ -10,6 +10,8 @@ struct OFFProduct: Identifiable, Hashable, Sendable {
     let fatPer100g: Double?
     let servingQuantityGrams: Double?
     let servingSizeLabel: String?
+    /// Pack size as printed, e.g. "330 ml".
+    let quantityLabel: String
 
     var id: String { barcode.isEmpty ? name : barcode }
     var hasNutrition: Bool { kcalPer100g != nil }
@@ -28,7 +30,6 @@ struct OFFProduct: Identifiable, Hashable, Sendable {
 enum OFFError: LocalizedError {
     case notFound
     case invalidBarcode
-    case rateLimited(seconds: Int)
     case responseTooLarge
     case badResponse
     case network(String)
@@ -36,15 +37,13 @@ enum OFFError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notFound:
-            return "Product not found in Open Food Facts."
+            return "Prodotto non trovato su Open Food Facts."
         case .invalidBarcode:
-            return "This barcode is not a valid product code."
-        case .rateLimited(let seconds):
-            return "Please wait \(seconds) second\(seconds == 1 ? "" : "s") before searching again."
+            return "Questo codice a barre non è un codice prodotto valido."
         case .responseTooLarge:
-            return "The Open Food Facts response was too large. Try a more specific search."
+            return "La risposta di Open Food Facts era troppo grande. Prova una ricerca più specifica."
         case .badResponse:
-            return "Unexpected response from Open Food Facts."
+            return "Risposta inattesa da Open Food Facts."
         case .network(let message):
             return message
         }
@@ -178,7 +177,7 @@ struct OpenFoodFactsService {
         components.host = "world.openfoodfacts.org"
         components.path = "/api/v2/product/\(barcode).json"
         components.queryItems = [URLQueryItem(name: "fields", value: Self.productFields)]
-        guard let url = components.url else { throw OFFError.network("Invalid URL") }
+        guard let url = components.url else { throw OFFError.network("URL non valido") }
 
         let data = try await fetch(url, limit: Self.productResponseLimit)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -195,8 +194,9 @@ struct OpenFoodFactsService {
     func search(_ term: String) async throws -> [OFFProduct] {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        if let seconds = await Self.searchRateLimiter.acquire() {
-            throw OFFError.rateLimited(seconds: seconds)
+        // Wait out the rate limit; a newer query cancels this task and its sleep.
+        while let seconds = await Self.searchRateLimiter.acquire() {
+            try await Task.sleep(for: .seconds(seconds))
         }
 
         var components = URLComponents()
@@ -208,7 +208,7 @@ struct OpenFoodFactsService {
             URLQueryItem(name: "fields", value: Self.searchFields),
             URLQueryItem(name: "page_size", value: "25"),
         ]
-        guard let url = components.url else { throw OFFError.network("Invalid URL") }
+        guard let url = components.url else { throw OFFError.network("URL non valido") }
 
         let data = try await fetch(url, limit: Self.searchResponseLimit)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -223,38 +223,46 @@ struct OpenFoodFactsService {
 
     // MARK: - Internals
 
-    private static let productFields = [
-        "code",
+    private static let nameKeys = [
+        "product_name_\(Locale.current.language.languageCode?.identifier ?? "en")",
         "product_name",
+        "product_name_en",
+        "generic_name",
+    ]
+
+    private static let productFields = (nameKeys + [
+        "code",
         "brands",
+        "quantity",
         "nutriments.energy-kcal_100g",
         "nutriments.energy-kj_100g",
+        "nutriments.energy_100g",
         "nutriments.proteins_100g",
         "nutriments.carbohydrates_100g",
         "nutriments.fat_100g",
         "serving_quantity",
         "serving_quantity_unit",
         "serving_size",
-    ].joined(separator: ",")
+    ]).joined(separator: ",")
 
     // Search-a-licious only returns nutrition data when the top-level
     // `nutriments` field is requested. Parsing below still accepts only the
     // bounded per-100 g values used by Steak.
-    private static let searchFields = [
+    private static let searchFields = (nameKeys + [
         "code",
-        "product_name",
         "brands",
+        "quantity",
         "nutriments",
         "serving_quantity",
         "serving_quantity_unit",
         "serving_size",
-    ].joined(separator: ",")
+    ]).joined(separator: ",")
 
     private func fetch(_ url: URL, limit: Int) async throws -> Data {
         do {
             let (bytes, response) = try await session.bytes(from: url)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw OFFError.network("Server error. Try again later.")
+                throw OFFError.network("Errore del server. Riprova più tardi.")
             }
             guard NutritionSafety.isAcceptableContentLength(response.expectedContentLength, limit: limit) else {
                 throw OFFError.responseTooLarge
@@ -272,7 +280,7 @@ struct OpenFoodFactsService {
         } catch is CancellationError {
             throw CancellationError()
         } catch is URLError {
-            throw OFFError.network("No connection. Check your network.")
+            throw OFFError.network("Nessuna connessione. Controlla la rete.")
         } catch {
             throw OFFError.network(error.localizedDescription)
         }
@@ -288,8 +296,9 @@ struct OpenFoodFactsService {
         } else {
             return nil
         }
-        let name = boundedString(json["product_name"], limit: 160)
-        guard !name.isEmpty else { return nil }
+        // Many products only carry a language-specific or generic name.
+        guard let name = nameKeys.lazy.map({ boundedString(json[$0], limit: 160) })
+            .first(where: { !$0.isEmpty }) else { return nil }
 
         let brand: String
         if let s = json["brands"] as? String {
@@ -302,6 +311,8 @@ struct OpenFoodFactsService {
 
         let kcal = nutritionNumber(json, key: "energy-kcal_100g", maximum: 1_000)
             ?? nutritionNumber(json, key: "energy-kj_100g", maximum: 4_184).map { $0 / 4.184 }
+            // Plain `energy_100g` is always kilojoules.
+            ?? nutritionNumber(json, key: "energy_100g", maximum: 4_184).map { $0 / 4.184 }
         let protein = nutritionNumber(json, key: "proteins_100g", maximum: 100)
         let carbs = nutritionNumber(json, key: "carbohydrates_100g", maximum: 100)
         let fat = nutritionNumber(json, key: "fat_100g", maximum: 100)
@@ -317,7 +328,8 @@ struct OpenFoodFactsService {
             carbsPer100g: carbs,
             fatPer100g: fat,
             servingQuantityGrams: serving,
-            servingSizeLabel: boundedString(json["serving_size"], limit: 80)
+            servingSizeLabel: boundedString(json["serving_size"], limit: 80),
+            quantityLabel: boundedString(json["quantity"], limit: 40)
         )
     }
 
@@ -329,7 +341,9 @@ struct OpenFoodFactsService {
     }
 
     private static func gramCompatibleServingQuantity(_ value: Any?, unit: String) -> Double? {
-        let gramUnits: Set<String> = ["g", "gram", "grams", "gramme", "grammes"]
+        // shortcut: ml counts as grams, which is exact for drinks because their "_100g"
+        // values are per 100 ml; upgrade if amounts must be labelled ml in the UI.
+        let gramUnits: Set<String> = ["g", "gram", "grams", "gramme", "grammes", "ml"]
         guard gramUnits.contains(unit), let quantity = number(value), NutritionSafety.isValidServingGrams(quantity) else {
             return nil
         }

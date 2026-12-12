@@ -14,6 +14,14 @@ struct ManualFoodForm: View {
     @State private var fatText = ""
     @State private var mealType: MealType = MealType.suggested()
     @State private var saveError: String?
+    private let barcode: String?
+
+    /// `prefill` carries what a scan already knows: barcode and, when available, name and brand.
+    init(prefill: OFFProduct? = nil) {
+        _name = State(initialValue: prefill?.name ?? "")
+        _brand = State(initialValue: prefill?.brand ?? "")
+        barcode = prefill.flatMap { $0.barcode.isEmpty ? nil : $0.barcode }
+    }
 
     private var draft: ManualDraft? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,54 +50,57 @@ struct ManualFoodForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Food") {
-                    TextField("Name", text: $name)
-                    TextField("Brand (optional)", text: $brand)
+                Group {
+                Section("Alimento") {
+                    TextField("Nome", text: $name)
+                    TextField("Marca (facoltativa)", text: $brand)
                 }
 
-                Section("Amount") {
-                    TextField("Grams eaten (optional)", text: $amountText)
+                Section("Quantità") {
+                    TextField("Grammi mangiati (facoltativo)", text: $amountText)
                         .keyboardType(.decimalPad)
                 }
 
-                Section("Nutrition for this amount") {
-                    nutritionRow("Calories", text: $kcalText, suffix: "kcal")
-                    nutritionRow("Protein", text: $proteinText, suffix: "g")
-                    nutritionRow("Carbs", text: $carbsText, suffix: "g")
-                    nutritionRow("Fat", text: $fatText, suffix: "g")
+                Section("Valori per questa quantità") {
+                    nutritionRow("Calorie", text: $kcalText, suffix: "kcal")
+                    nutritionRow("Proteine", text: $proteinText, suffix: "g")
+                    nutritionRow("Carboidrati", text: $carbsText, suffix: "g")
+                    nutritionRow("Grassi", text: $fatText, suffix: "g")
                 }
 
-                Section("Meal") {
-                    Picker("Meal", selection: $mealType) {
+                Section("Pasto") {
+                    Picker("Pasto", selection: $mealType) {
                         ForEach(MealType.allCases) { meal in
                             Label(meal.label, systemImage: meal.icon).tag(meal)
                         }
                     }
                     .pickerStyle(.menu)
                 }
+                }
+                .listRowBackground(Theme.surface)
             }
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("New food")
+            .navigationTitle("Nuovo alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Annulla") { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add") { addEntry() }
-                        .font(.body.weight(.semibold))
+                    Button("Aggiungi") { addEntry() }
+                        .font(.steak(.body, weight: .semibold))
                         .disabled(draft == nil)
                 }
             }
         }
-        .alert("Couldn't save food", isPresented: Binding(
+        .alert("Salvataggio non riuscito", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(saveError ?? "Check the amount and nutrition values, then try again.")
+            Text(saveError ?? "Controlla quantità e valori nutrizionali, poi riprova.")
         }
     }
 
@@ -122,14 +133,14 @@ struct ManualFoodForm: View {
 
     private func addEntry() {
         guard let draft else {
-            saveError = "Enter a name and finite, nonnegative nutrition values. Portions must be between 1 and 10,000 g."
+            saveError = "Inserisci un nome e valori nutrizionali validi, non negativi. Le porzioni devono essere tra 1 e 10.000 g."
             return
         }
 
         let entry = FoodEntry(
             name: draft.name,
             brand: draft.brand,
-            barcode: nil,
+            barcode: barcode,
             calories: draft.calories,
             protein: draft.protein,
             carbs: draft.carbs,
@@ -144,7 +155,7 @@ struct ManualFoodForm: View {
             dismiss()
         } catch {
             modelContext.rollback()
-            saveError = "Your food could not be saved. Please try again."
+            saveError = "L'alimento non è stato salvato. Riprova."
         }
     }
 }

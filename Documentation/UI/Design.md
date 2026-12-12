@@ -9,15 +9,38 @@ ENERGY 3 / RHYTHM 2 / MOTION 1. A bold food diary for daily use, with a large ca
 ## Decisions
 
 - Deep meat red and warm white translate the existing icon into legible interface colors.
-- Burgundy outlines and solid offset shadows make the hero and primary actions read like physical stickers.
-- Rounded heavy system typography gives the cartoon character a native, readable voice without adding a font dependency.
-- The asymmetrical steak silhouette replaces the generic calorie ring; its outline still tracks real progress.
-- Marbling is drawn with SwiftUI paths, derived from the user's requested meat motif. The original app icon is unchanged.
+- Burgundy outlines and solid offset shadows are reserved for raised elements (the calorie hero and buttons), which read like physical stickers. Flat panels, list rows and macro bars are separated by fill alone.
+- Typography follows native iOS roles (large-title page headings, title2 section headings, headline actions, body text, regular subheadlines) in New York, the system serif, across the whole app; the calorie number is 62-point serif black with +1 tracking (tighter tracking makes the black digits collide). The serif design is applied once at the root with `.fontDesign(.serif)`, in `Font.steak` (`AppTypography.swift`), and through UIKit appearance fonts in `SteakApp.init` for navigation bar titles, which are UIKit-drawn and ignore `.fontDesign`. Tab bar labels and the selected value of menu pickers stay in SF: on iOS 26 they ignore both the SwiftUI font and the `UITabBarItem` appearance override. No bundled font files. Onboarding and brand titles use scalable largeTitle instead of oversized fixed fonts.
+- The calorie hero is a plain white circular progress ring on the red card with the number inside. The earlier asymmetrical steak silhouette (`SteakCut`) was removed: it made progress hard to read and was the main source of visual noise.
+- The meat motif is the bundled steak PNG (`SteakIllustration`), used on onboarding and the Profile hero. The original app icon is unchanged.
 - The cream light theme and burgundy dark theme share the same geometry. Profile > Appearance > Theme offers Light, Dark and System; System is the default. The red-and-white meat illustration keeps its fixed colors in both appearances.
 - Red is concentrated in the calorie summary, brand, selected navigation and primary actions; details sit on cream or white.
 - Forms retain native editing, validation and pickers. Onboarding no longer shows an inert imperial-unit toggle; its metric behavior is stated explicitly, with units editable later in Profile.
 - Navigation uses the native iOS 26 Liquid Glass tab bar with Diary, Add food and Profile, retaining the adaptive red selection tint. The opaque custom panel and its top divider are removed; tab sizing and accessibility are managed by the system. At accessibility text sizes, the calorie summary and macro labels switch to vertical layouts rather than squeeze inside illustration geometry.
 - New button and progress animations respect Reduce Motion. No ornamental continuous animation was added.
+
+## Cleanup pass (2026-11-10)
+
+Audit follow-up; the direction above stands, with less decoration.
+
+- Scanner: only EAN-13, EAN-8 and UPC-E are recognised. A code that was just handled is ignored for 3 seconds. An unreadable code shows a transient message instead of blocking the scanner. The camera stops when another tab is shown. A successful scan gives haptic feedback; the torch button reflects its state and is labelled for VoiceOver.
+- Lookup: "product has no nutrition data" and "lookup failed" are separate alerts. The first offers a manual form prefilled with barcode, name and brand; the second offers Retry. A barcode already logged locally is reused when Open Food Facts cannot answer.
+- Open Food Facts parsing: localized and generic product names, kJ fallback for energy, quantity label in search rows, millilitre servings (treated as grams, see the `shortcut:` comment), and search waits for the rate limiter instead of failing.
+- Add food: plain header, flat search rows with brand and quantity, "Add manually" next to the search toggle, portion sheet action pinned at the bottom so it is visible at the medium detent.
+- Home: the hero shows the ring plus Eaten and Goal; decorative header, icons and the "Foods" stat are gone. Copy is literal ("kcal left", "Nothing logged today").
+- Onboarding: the goal step (lose, maintain, gain) was unreachable and is now step 7 of 8.
+- Edit entry: grams are editable for manual entries too, and are shown without a trailing ".0".
+- Profile: title "Profile"; height and weight show the current value as the prompt and commit when the field loses focus.
+- Removed: `SteakCut`, `Theme.cutPaper`, `Theme.cutInk`, `Theme.accentGradient`, the unit placeholder helpers, and the unused Manrope font with its `Configuration/Info.plist` (the app uses the system font).
+
+Verification: Debug simulator build, `git diff --check` and `Tests/FoodPortionChecks.swift` (standalone `swiftc` checks) passed. Home, Add food (search, results, portion sheet, manual form) and Profile were inspected on the iPhone 17 Pro simulator in dark mode. NOT VERIFIED: everything that needs a real camera (scanning, cooldown, torch, haptics, camera stop on tab change, both lookup alerts after a real scan), the onboarding flow and the edit sheet on a real entry, light mode and accessibility text sizes after this pass.
+
+## Italian localization and serif type (2026-11-10)
+
+- The interface is Italian only. Strings are Italian literals in the Swift sources; there is no String Catalog. The project development region is `it` so system-provided UI, dates and number formatting are Italian regardless of the device language. Adding a second language means moving the literals to a String Catalog.
+- Enum `label` values were translated; stored raw values are unchanged, so existing data is unaffected. The brand "steak.", "kcal" and the debug seed data stay as they were.
+- The default system font was replaced by New York (system serif) app-wide, chosen by the user over SF Rounded, Rockwell, Futura and DIN Condensed (see Decisions).
+- Checked in the simulator (dark theme): Diary, Add food, manual food sheet, Profile. Not checked: onboarding, on-device scanner and camera permission texts, edit sheet, alerts, light theme, accessibility text sizes.
 
 ## References and documentation
 
@@ -26,6 +49,8 @@ Lazyweb searches: `calorie tracker food diary`, `food diary dashboard`, mobile. 
 Framework: Swift 6, SwiftUI, deployment target iOS 26.0; built with Xcode 26.6, simulated on iOS 26.5. Context7 supplied Apple's Shape/Path documentation: https://developer.apple.com/documentation/swiftui/shape/path(in:).
 
 ## Verification
+
+Native typography update (2026-09-08): Debug simulator build and `git diff --check` passed. Diary and Profile were visually inspected on the dedicated simulator at the standard text size; the Diary header and calorie summary were also inspected at maximum accessibility text size. The simulator text size was restored, and the updated build was installed and launched on the main iPhone 17 Pro simulator. The historical checks below describe the earlier redesign. Graphify was refreshed. No dependency was added. Xcode emitted only the App Intents metadata notice for this build.
 
 - PASS: Debug simulator build using `xcodebuild`, no Swift compile errors.
 - PASS: `git diff --check`.
@@ -53,7 +78,7 @@ The repository has no test target, formatter configuration or linter task. Xcode
 - PASS R-27: empty diary, search loading/error, save alerts, permission denial and scanner failure branches are retained.
 - PASS R-33/R-34: UI changes were authored directly in Swift; the fixed light theme is consistent across sheets.
 - PASS R-35 (build/run portion): simulator build and visible app operation verified. Exhaustive interaction coverage remains NOT VERIFIED as listed above.
-- PASS purpose/liveliness: bold focal calorie cut, marbled motif, outlined controls, varied content hierarchy, and explicit dials give the product a specific identity.
+- PASS purpose/liveliness: bold focal calorie ring, steak illustration, outlined raised controls, varied content hierarchy, and explicit dials give the product a specific identity.
 - NOT VERIFIED R-03/R-32 full coverage: representative phone sizes, maximum-text Home and sheet dismissal were exercised; exhaustive breakpoints and keyboard traversal were not.
 
 ## Screenshots

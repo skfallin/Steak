@@ -46,14 +46,10 @@ struct Theme {
         light: UIColor(red: 0.25, green: 0.055, blue: 0.075, alpha: 1),
         dark: UIColor(red: 0.58, green: 0.37, blue: 0.38, alpha: 1)
     )
-    // Illustration colors stay fixed so the meat keeps its red-and-white identity.
-    static let cutPaper = Color(red: 1, green: 0.96, blue: 0.89)
-    static let cutInk = Color(red: 0.25, green: 0.055, blue: 0.075)
     static let shadow = adaptive(
         light: UIColor(red: 0.25, green: 0.055, blue: 0.075, alpha: 1),
         dark: UIColor(red: 0.035, green: 0.015, blue: 0.02, alpha: 1)
     )
-    static let accentGradient = Color.steakTint
     static let proteinColor = Color.steakTint
     static let carbsColor = ink
     static let fatColor = adaptive(
@@ -77,11 +73,16 @@ extension Color {
 }
 
 extension View {
-    func steakPanel(fill: Color = Theme.surface, radius: CGFloat = 24, raised: Bool = false) -> some View {
+    /// Flat panels read by fill alone; the outline is kept for raised, sticker-like elements.
+    func steakPanel(
+        fill: Color = Theme.surface, radius: CGFloat = 24, outlined: Bool = false, raised: Bool = false
+    ) -> some View {
         background(fill, in: RoundedRectangle(cornerRadius: radius))
             .overlay {
-                RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(Theme.outline, lineWidth: 2)
+                if outlined || raised {
+                    RoundedRectangle(cornerRadius: radius)
+                        .strokeBorder(Theme.outline, lineWidth: 2)
+                }
             }
             .background {
                 if raised {
@@ -95,7 +96,6 @@ extension View {
     func steakForm() -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.paper)
-            .fontDesign(.rounded)
             .tint(.steakTint)
     }
 }
@@ -107,30 +107,14 @@ struct SteakButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline.weight(.heavy))
+            .font(.headline)
             .padding(.horizontal, 18)
             .frame(minHeight: 48)
             .foregroundStyle(prominent ? Color.white : Theme.ink)
-            .steakPanel(fill: prominent ? .steakAccent : Theme.surface, radius: 16, raised: !configuration.isPressed)
+            .steakPanel(fill: prominent ? .steakAccent : Theme.surface, radius: 16, outlined: true, raised: !configuration.isPressed)
             .offset(y: configuration.isPressed ? 3 : 0)
             .opacity(isEnabled ? 1 : 0.45)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-// The asymmetric silhouette echoes the cut of meat in the app icon.
-struct SteakCut: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 0.15, y: 0.30))
-        path.addCurve(to: CGPoint(x: 0.59, y: 0.07), control1: CGPoint(x: 0.25, y: 0.14), control2: CGPoint(x: 0.38, y: 0.09))
-        path.addCurve(to: CGPoint(x: 0.92, y: 0.30), control1: CGPoint(x: 0.83, y: 0.01), control2: CGPoint(x: 0.95, y: 0.10))
-        path.addCurve(to: CGPoint(x: 0.78, y: 0.79), control1: CGPoint(x: 0.87, y: 0.45), control2: CGPoint(x: 0.99, y: 0.59))
-        path.addCurve(to: CGPoint(x: 0.25, y: 0.93), control1: CGPoint(x: 0.60, y: 0.98), control2: CGPoint(x: 0.36, y: 0.99))
-        path.addCurve(to: CGPoint(x: 0.15, y: 0.30), control1: CGPoint(x: -0.03, y: 0.87), control2: CGPoint(x: 0.03, y: 0.48))
-        path.closeSubpath()
-        return path.applying(CGAffineTransform(scaleX: rect.width, y: rect.height))
-            .applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
     }
 }
 

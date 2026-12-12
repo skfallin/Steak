@@ -15,7 +15,7 @@ struct OnboardingView: View {
     @State private var goal: Goal = .maintain
     @State private var persistenceError: String?
 
-    private let steps = 7
+    private let steps = 8
 
     var body: some View {
         ZStack {
@@ -33,6 +33,7 @@ struct OnboardingView: View {
                     case 3: ageStep
                     case 4: bodyStep
                     case 5: activityStep
+                    case 6: goalStep
                     default: planStep
                     }
                 }
@@ -45,13 +46,13 @@ struct OnboardingView: View {
             }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: step)
-        .alert("Couldn't save profile", isPresented: Binding(
+        .alert("Profilo non salvato", isPresented: Binding(
             get: { persistenceError != nil },
             set: { if !$0 { persistenceError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(persistenceError ?? "Your profile was not saved. Please try again.")
+            Text(persistenceError ?? "Il profilo non è stato salvato. Riprova.")
         }
     }
 
@@ -59,23 +60,18 @@ struct OnboardingView: View {
 
     private var welcomeStep: some View {
         VStack(spacing: Layout.xLarge) {
-            Text("A little tracking. A lot of living.")
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(Theme.muted)
-                .padding(.top, 32)
-
             SteakIllustration()
                 .frame(maxWidth: 260)
                 .rotationEffect(.degrees(-8))
-                .padding(.vertical, 16)
+                .padding(.top, 48)
+                .padding(.bottom, 16)
 
             Text("steak.")
-                .font(.system(size: 80, weight: .black, design: .rounded))
-                .tracking(-5)
+                .font(.largeTitle.bold())
                 .foregroundStyle(Color.steakTint)
 
-            Text("Track what you eat.\nHit your goals.")
-                .font(.title3.weight(.bold))
+            Text("Segna quello che mangi.\nRaggiungi i tuoi obiettivi.")
+                .font(.body)
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
         }
@@ -83,12 +79,12 @@ struct OnboardingView: View {
 
     private var nameStep: some View {
         StepContainer(
-            title: "What should we call you?",
+            title: "Come ti chiami?",
             subtitle: nil
         ) {
-            TextField("Your name", text: $name)
+            TextField("Il tuo nome", text: $name)
                 .textFieldStyle(.plain)
-                .font(.title2.weight(.medium))
+                .font(.steak(.title2, weight: .medium))
                 .multilineTextAlignment(.center)
                 .padding(Layout.xLarge)
                 .steakPanel(radius: 16)
@@ -96,7 +92,7 @@ struct OnboardingView: View {
     }
 
     private var sexStep: some View {
-        StepContainer(title: "Biological sex", subtitle: "Used to estimate your metabolism.") {
+        StepContainer(title: "Sesso biologico", subtitle: "Serve a stimare il tuo metabolismo.") {
             HStack(spacing: Layout.medium) {
                 ForEach(Sex.allCases) { option in
                     optionCard(option.label, selected: sex == option) { sex = option }
@@ -106,26 +102,26 @@ struct OnboardingView: View {
     }
 
     private var ageStep: some View {
-        StepContainer(title: "How old are you?", subtitle: nil) {
-            numberField("Age", text: $ageText)
+        StepContainer(title: "Quanti anni hai?", subtitle: nil) {
+            numberField("Età", text: $ageText)
         }
     }
 
     private var bodyStep: some View {
-        StepContainer(title: "Height & weight", subtitle: "We use this to calculate your calorie needs.") {
+        StepContainer(title: "Altezza e peso", subtitle: "Servono a calcolare il tuo fabbisogno calorico.") {
             VStack(spacing: Layout.medium) {
-                Text("Kilograms & centimeters. Change units later in Profile.")
-                    .font(.caption)
+                Text("Chilogrammi e centimetri. Puoi cambiare unità più tardi nel Profilo.")
+                    .font(.steak(.caption))
                     .foregroundStyle(Theme.muted)
 
-                numberField("Weight (kg)", text: $weightText)
-                numberField("Height (cm)", text: $heightText)
+                numberField("Peso (kg)", text: $weightText)
+                numberField("Altezza (cm)", text: $heightText)
             }
         }
     }
 
     private var activityStep: some View {
-        StepContainer(title: "Activity level", subtitle: "How much do you move?") {
+        StepContainer(title: "Livello di attività", subtitle: "Quanto ti muovi?") {
             VStack(spacing: Layout.small) {
                 ForEach(ActivityLevel.allCases) { level in
                     selectRow(
@@ -139,7 +135,7 @@ struct OnboardingView: View {
     }
 
     private var goalStep: some View {
-        StepContainer(title: "What's the plan?", subtitle: nil) {
+        StepContainer(title: "Qual è il tuo obiettivo?", subtitle: nil) {
             VStack(spacing: Layout.small) {
                 ForEach(Goal.allCases) { option in
                     selectRow(
@@ -153,17 +149,17 @@ struct OnboardingView: View {
     }
 
     private var planStep: some View {
-        StepContainer(title: "Your daily target", subtitle: "Based on Mifflin-St Jeor. You can change this anytime.") {
+        StepContainer(title: "Il tuo obiettivo giornaliero", subtitle: "Calcolato con la formula Mifflin-St Jeor. Puoi cambiarlo quando vuoi.") {
             VStack(spacing: Layout.large) {
                 Text("\(previewTarget)")
-                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .font(.largeTitle.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())
-                Text("kcal / day")
+                Text("kcal al giorno")
                     .foregroundStyle(.secondary)
 
                 VStack(spacing: Layout.small) {
-                    summaryRow("Maintenance", value: "\(previewTDEE.kcalText) kcal")
-                    summaryRow("Goal", value: goal.label)
+                    summaryRow("Mantenimento", value: "\(previewTDEE.kcalText) kcal")
+                    summaryRow("Obiettivo", value: goal.label)
                 }
                 .padding(Layout.large)
                 .steakPanel(fill: Theme.blush, radius: 20)
@@ -183,7 +179,7 @@ struct OnboardingView: View {
                 .fill(Theme.blush)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(Theme.accentGradient)
+                        .fill(Color.steakTint)
                         .frame(width: geo.size.width * CGFloat(step + 1) / CGFloat(steps))
                         .animation(reduceMotion ? nil : .smooth, value: step)
                 }
@@ -204,14 +200,14 @@ struct OnboardingView: View {
                             .frame(width: 56, height: 56)
                     }
                     .buttonStyle(SteakButtonStyle(prominent: false))
-                    .accessibilityLabel("Previous step")
+                    .accessibilityLabel("Passo precedente")
                 }
 
                 Button {
                     advance()
                 } label: {
-                    Text(step == steps - 1 ? "Start tracking" : (step == 0 ? "Build my food diary" : "Continue"))
-                        .font(.headline)
+                    Text(step == steps - 1 ? "Inizia" : (step == 0 ? "Cominciamo" : "Continua"))
+                        .font(.steak(.headline))
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
                 }
@@ -225,14 +221,14 @@ struct OnboardingView: View {
     private func optionCard(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.headline)
+                .font(.steak(.headline))
                 .frame(maxWidth: .infinity)
                 .frame(height: 64)
                 .steakPanel(fill: selected ? Theme.blush : Theme.surface, radius: 16)
                 .overlay {
                     if selected {
                         RoundedRectangle(cornerRadius: Layout.mediumCornerRadius)
-                            .strokeBorder(Theme.accentGradient, lineWidth: 3)
+                            .strokeBorder(Color.steakTint, lineWidth: 3)
                     }
                 }
         }
@@ -244,13 +240,13 @@ struct OnboardingView: View {
         Button(action: action) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    Text(title).font(.steak(.headline))
+                    Text(detail).font(.steak(.subheadline)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(selected ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.secondary))
+                    .foregroundStyle(selected ? Color.steakTint : Color.secondary)
             }
             .padding(Layout.large)
             .steakPanel(fill: selected ? Theme.blush : Theme.surface, radius: 16)
@@ -263,7 +259,7 @@ struct OnboardingView: View {
         TextField(placeholder, text: text)
             .keyboardType(.decimalPad)
             .textFieldStyle(.plain)
-            .font(.title2.weight(.medium))
+            .font(.steak(.title2, weight: .medium))
             .multilineTextAlignment(.center)
             .padding(Layout.xLarge)
             .steakPanel(radius: 16)
@@ -273,9 +269,9 @@ struct OnboardingView: View {
         HStack {
             Text(label).foregroundStyle(.secondary)
             Spacer()
-            Text(value).fontWeight(.semibold)
+            Text(value).font(.steak(.subheadline, weight: .semibold))
         }
-        .font(.subheadline)
+        .font(.steak(.subheadline))
     }
 
     // MARK: - Logic
@@ -311,9 +307,9 @@ struct OnboardingView: View {
 
     private func deltaText(_ goal: Goal) -> String {
         switch goal {
-        case .lose: return "−500 kcal per day"
-        case .maintain: return "Stay at maintenance"
-        case .gain: return "+300 kcal per day"
+        case .lose: return "−500 kcal al giorno"
+        case .maintain: return "Resta al mantenimento"
+        case .gain: return "+300 kcal al giorno"
         }
     }
 
@@ -335,7 +331,7 @@ struct OnboardingView: View {
             try modelContext.save()
         } catch {
             modelContext.rollback()
-            persistenceError = "Your profile was not saved. Please try again."
+            persistenceError = "Il profilo non è stato salvato. Riprova."
         }
     }
 }
@@ -356,11 +352,11 @@ private struct StepContainer<Content: View>: View {
             Spacer(minLength: Layout.xxLarge)
             VStack(spacing: Layout.small) {
                 Text(title)
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.body)
+                        .font(.steak(.body))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
