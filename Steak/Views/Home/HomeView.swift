@@ -8,6 +8,10 @@ struct HomeView: View {
     @State private var persistenceError: String?
     @State private var openEntryID: UUID?
     @State private var entryBeingEdited: FoodEntry?
+    @State private var isChoosingExport = false
+    @State private var sharedImage: ShareImage?
+    @State private var exportFailed = false
+    @ScaledMetric(relativeTo: .headline) private var exportButtonSize = 44
 
     @Query(sort: \FoodEntry.createdAt, order: .reverse)
     private var allEntries: [FoodEntry]
@@ -63,19 +67,45 @@ struct HomeView: View {
         .sheet(item: $entryBeingEdited) { entry in
             EditFoodEntrySheet(entry: entry)
         }
+        .confirmationDialog("Cosa vuoi esportare?", isPresented: $isChoosingExport, titleVisibility: .visible) {
+            Button("Tutta la giornata") { export(.day) }
+            ForEach(MealType.allCases.filter { meal in todayEntries.contains { $0.mealType == meal } }) { meal in
+                Button(meal.label) { export(.meal(meal)) }
+            }
+            Button("Annulla", role: .cancel) {}
+        }
+        .sheet(item: $sharedImage) { shared in
+            ShareSheet(image: shared.image) { sharedImage = nil }
+        }
+        .alert("Esportazione non riuscita", isPresented: $exportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Non è stato possibile creare l'immagine. Prova a esportare un solo pasto.")
+        }
     }
 
     private var dailyHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("steak.")
-                    .font(.largeTitle.bold())
+                    .font(.steakNumber(.largeTitle))
                     .foregroundStyle(Color.steakTint)
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
                     .font(.steak(.subheadline))
                     .foregroundStyle(Theme.muted)
             }
             Spacer()
+            if !todayEntries.isEmpty {
+                Button { isChoosingExport = true } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.headline)
+                        .foregroundStyle(Color.steakTint)
+                        .frame(width: exportButtonSize, height: exportButtonSize)
+                        .steakPanel(radius: exportButtonSize / 2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Esporta come immagine")
+            }
             if !dynamicTypeSize.isAccessibilitySize {
                 SteakIllustration()
                     .frame(width: 78)
@@ -115,10 +145,10 @@ struct HomeView: View {
     private func statLine(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.subheadline)
+                .font(.steak(.subheadline))
                 .foregroundStyle(.white.opacity(0.85))
             Text("\(value) kcal")
-                .font(.title3.weight(.semibold).monospacedDigit())
+                .font(.steakNumber(.title3).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -132,7 +162,7 @@ struct HomeView: View {
 
         return VStack(alignment: .leading, spacing: Layout.large) {
             Text("Macro")
-                .font(.title2.bold())
+                .font(.steak(.title2, weight: .bold))
 
             VStack(spacing: Layout.medium) {
                 MacroBar(label: "Proteine", value: t.protein, target: targets.protein, color: Theme.proteinColor)
@@ -177,7 +207,7 @@ struct HomeView: View {
             Text("Oggi non hai registrato niente")
                 .font(.steak(.title3, weight: .semibold))
             Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
-                .font(.subheadline)
+                .font(.steak(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             Button(action: onAddTapped) {
@@ -197,7 +227,7 @@ struct HomeView: View {
     private func mealGroup(_ meal: MealType, entries: [FoodEntry]) -> some View {
         VStack(alignment: .leading, spacing: Layout.small) {
             Label(meal.label, systemImage: meal.icon)
-                .font(.headline)
+                .font(.steak(.headline))
                 .foregroundStyle(Color.steakTint)
                 .padding(.leading, 4)
 
@@ -231,7 +261,7 @@ struct HomeView: View {
         HStack(spacing: Layout.medium) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)
-                    .font(.body)
+                    .font(.steak(.body))
                     .lineLimit(1)
                 if !entry.brand.isEmpty {
                     Text(entry.brand)
@@ -239,13 +269,13 @@ struct HomeView: View {
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
-                Text(portionText(entry))
+                Text(entry.portionText)
                     .font(.steak(.caption).monospacedDigit())
                     .foregroundStyle(Theme.muted)
             }
             Spacer()
             Text("\(entry.calories.kcalText)")
-                .font(.steak(.headline).monospacedDigit())
+                .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
             Text("kcal")
                 .font(.steak(.caption2))
                 .foregroundStyle(Theme.muted)
@@ -255,11 +285,20 @@ struct HomeView: View {
         .steakPanel(radius: 16)
     }
 
-    private func portionText(_ entry: FoodEntry) -> String {
-        if !entry.servingLabel.isEmpty {
-            return entry.servingLabel
+    private func export(_ scope: ShareScope) {
+        let summary = ShareSummary(
+            entries: todayEntries, date: .now, scope: scope, goal: profile?.dailyCalorieGoal ?? 2000
+        )
+        // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
+        for scale in [3.0, 2.0, 1.0] {
+            let renderer = ImageRenderer(content: ShareCard(summary: summary))
+            renderer.scale = scale
+            if let image = renderer.uiImage {
+                sharedImage = ShareImage(image: image)
+                return
+            }
         }
-        return "\(entry.grams.gramsText) g"
+        exportFailed = true
     }
 
     private func delete(_ entry: FoodEntry) {
@@ -271,11 +310,6 @@ struct HomeView: View {
             context.rollback()
             persistenceError = "L'alimento non è stato eliminato. Riprova."
         }
-    }
-
-    private func finiteSum(_ values: [Double]) -> Double {
-        let total = values.reduce(0, +)
-        return total.isFinite ? total : 0
     }
 }
 

@@ -147,7 +147,7 @@ struct PortionPickerSheet: View {
         VStack(spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text(scaled.calories.kcalText)
-                    .font(.largeTitle.weight(.semibold).monospacedDigit())
+                    .font(.steakNumber(.largeTitle).monospacedDigit())
                     .contentTransition(.numericText())
                 Text("kcal")
                     .foregroundStyle(.secondary)
@@ -168,7 +168,7 @@ struct PortionPickerSheet: View {
     private func macroPill(_ label: String, value: Double, color: Color) -> some View {
         VStack(spacing: 2) {
             Text(label)
-                .font(.subheadline)
+                .font(.steak(.subheadline))
                 .foregroundStyle(color)
             Text("\(value.gramsText) g")
                 .font(.steak(.subheadline, weight: .semibold).monospacedDigit())

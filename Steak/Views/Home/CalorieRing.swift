@@ -23,9 +23,9 @@ struct CalorieRing: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(displayedAmount.kcalText)
-                        .font(.largeTitle.weight(.black))
+                        .font(.steakNumber(.largeTitle, weight: .black).monospacedDigit())
                     Text(isOver ? "kcal in più" : "kcal rimaste")
-                        .font(.title3.weight(.bold))
+                        .font(.steak(.title3, weight: .bold))
                     ProgressView(value: progress).tint(.white)
                 }
                 .foregroundStyle(.white)
@@ -50,13 +50,13 @@ struct CalorieRing: View {
 
             VStack(spacing: 0) {
                 Text(displayedAmount.kcalText)
-                    .font(.system(size: 62, weight: .black, design: .serif))
+                    .font(.steakNumber(size: 62, weight: .black).monospacedDigit())
                     .tracking(1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.45)
                     .contentTransition(.numericText())
                 Text(isOver ? "kcal in più" : "kcal rimaste")
-                    .font(.subheadline.weight(.bold))
+                    .font(.steak(.subheadline, weight: .bold))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 30)
@@ -106,10 +106,10 @@ struct MacroBar: View {
 
     private var labels: some View {
         Group {
-            Text(label).font(.body)
+            Text(label).font(.steak(.body))
             if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text("\(value.gramsText) / \(target.gramsText) g")
-                .font(.subheadline.monospacedDigit())
+                .font(.steak(.subheadline).monospacedDigit())
         }
     }
 }
