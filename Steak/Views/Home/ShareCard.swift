@@ -28,6 +28,7 @@ struct ShareCard: View {
         .background(Theme.paper)
         .foregroundStyle(Theme.ink)
         .environment(\.colorScheme, .light)
+        .dynamicTypeSize(.large) // fixed-width image: don't inherit the device's accessibility text size
     }
 
     private var header: some View {
@@ -111,6 +112,7 @@ struct ShareCard: View {
                 Spacer()
                 Text("\(section.calories.kcalText) kcal")
                     .font(.steakNumber(.subheadline, weight: .semibold).monospacedDigit())
+                    .fixedSize()
                     .foregroundStyle(Theme.muted)
             }
             .padding(.leading, Layout.xSmall)
@@ -133,6 +135,7 @@ struct ShareCard: View {
                 Spacer(minLength: Layout.small)
                 Text("\(entry.calories.kcalText) kcal")
                     .font(.steakNumber(.callout, weight: .semibold).monospacedDigit())
+                    .fixedSize()
             }
             Text(entry.portionText)
                 .font(.steak(.caption).monospacedDigit())

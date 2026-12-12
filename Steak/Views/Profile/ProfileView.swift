@@ -169,7 +169,7 @@ struct ProfileView: View {
                     updateProfile(
                         profile,
                         keyPath: \.manualCalorieGoal,
-                        value: on ? CalorieCalculator.dailyTarget(for: profile) : nil
+                        value: on ? min(6000, max(1000, CalorieCalculator.dailyTarget(for: profile))) : nil
                     )
                 }
             ))
@@ -187,7 +187,7 @@ struct ProfileView: View {
                     font: .steakNumber(.body, weight: .semibold),
                     commit: { text in
                         guard profile.manualCalorieGoal != nil, // the toggle may have just been switched off
-                              let kcal = Int(text.trimmingCharacters(in: .whitespaces)),
+                              let kcal = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)),
                               (1000...6000).contains(kcal) else { return false }
                         updateProfile(profile, keyPath: \.manualCalorieGoal, value: kcal)
                         return true
@@ -392,7 +392,7 @@ private struct UnitAwareNumberField: View {
                 finish()
             }
         }
-        .onDisappear(perform: finish) // safety net: leaving the screen with the keyboard open must not lose the draft
+        .onDisappear { if focused { finish() } } // safety net: leaving the screen with the keyboard open must not lose the draft
     }
 
     private var spokenValue: String {
@@ -401,14 +401,16 @@ private struct UnitAwareNumberField: View {
     }
 
     private func finish() {
-        let text = draft.trimmingCharacters(in: .whitespaces)
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty || text == prefill?(value) {
             draft = ""
         } else if commit(text) {
             draft = ""
             isInvalid = false
-        } else {
+        } else if invalidMessage != nil {
             isInvalid = true // keep the draft so the user sees what to fix
+        } else {
+            draft = "" // no message to explain the rejection: fall back to the saved value
         }
     }
 }

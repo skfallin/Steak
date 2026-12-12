@@ -196,7 +196,7 @@ struct OnboardingView: View {
                         withAnimation { step -= 1 }
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.steak(.title3, weight: .semibold))
+                            .font(.title3.weight(.semibold))
                             .frame(width: 56, height: 56)
                     }
                     .buttonStyle(SteakButtonStyle(prominent: false))
@@ -245,7 +245,7 @@ struct OnboardingView: View {
                 }
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.steak(.title3))
+                    .font(.title3)
                     .foregroundStyle(selected ? Color.steakTint : Color.secondary)
             }
             .padding(Layout.large)
