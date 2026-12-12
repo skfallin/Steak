@@ -342,7 +342,7 @@ struct AddView: View {
                 HStack {
                     Button(action: togglePanel) {
                         HStack(spacing: 6) {
-                            Text("Cerca alimento").font(.headline)
+                            Text("Cerca alimento").font(.steak(.headline))
                             Image(systemName: isOpen ? "chevron.down" : "chevron.up")
                                 .font(.subheadline.weight(.heavy))
                             Spacer()
@@ -375,7 +375,7 @@ struct AddView: View {
                                 Label("Aggiungi a mano", systemImage: "square.and.pencil")
                             }
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.steak(.subheadline, weight: .semibold))
                             .foregroundStyle(Color.steakTint)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
@@ -615,7 +615,7 @@ struct SearchResultRow: View {
             HStack(spacing: Layout.medium) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(product.name)
-                        .font(.body)
+                        .font(.steak(.body))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     if !subtitle.isEmpty {

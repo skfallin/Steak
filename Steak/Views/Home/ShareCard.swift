@@ -33,7 +33,7 @@ struct ShareCard: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("steak.")
-                .font(.steak(.largeTitle, weight: .bold))
+                .font(.steakNumber(.largeTitle))
                 .foregroundStyle(Color.steakTint)
             Spacer()
             Text(summary.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -49,9 +49,9 @@ struct ShareCard: View {
                     .font(.steak(.subheadline))
                     .foregroundStyle(.white.opacity(0.85))
                 HStack(alignment: .firstTextBaseline, spacing: Layout.small) {
-                    // Larger than any text style: bump Dynamic Type for this number only, the font stays Font.steak.
+                    // Larger than any text style: bump Dynamic Type for this number only, the font stays Font.steakNumber.
                     Text(summary.calories.kcalText)
-                        .font(.steak(.largeTitle, weight: .black).monospacedDigit())
+                        .font(.steakNumber(.largeTitle, weight: .black).monospacedDigit())
                         .dynamicTypeSize(.accessibility3)
                     Text("kcal")
                         .font(.steak(.title3, weight: .semibold))
@@ -64,7 +64,7 @@ struct ShareCard: View {
                         .font(.steak(.subheadline))
                         .foregroundStyle(.white.opacity(0.85))
                     Text("\(summary.goal) kcal")
-                        .font(.steak(.title3, weight: .semibold).monospacedDigit())
+                        .font(.steakNumber(.title3).monospacedDigit())
                 }
             }
         }
@@ -88,7 +88,7 @@ struct ShareCard: View {
     private func macro(_ label: String, _ grams: Double, _ color: Color) -> some View {
         VStack(spacing: 2) {
             Text("\(grams.gramsText) g")
-                .font(.steak(.title3, weight: .bold).monospacedDigit())
+                .font(.steakNumber(.title3).monospacedDigit())
                 .foregroundStyle(color)
             Text(label)
                 .font(.steak(.caption))

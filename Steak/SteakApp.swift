@@ -12,14 +12,10 @@ struct SteakApp: App {
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
-        // Navigation bar titles are UIKit-drawn and ignore `.fontDesign`.
-        func serif(_ style: UIFont.TextStyle) -> UIFont {
-            let base = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style)
-            let descriptor = base.withSymbolicTraits(.traitBold) ?? base
-            return UIFont(descriptor: descriptor.withDesign(.serif) ?? descriptor, size: 0)
-        }
-        UINavigationBar.appearance().largeTitleTextAttributes = [.font: serif(.largeTitle)]
-        UINavigationBar.appearance().titleTextAttributes = [.font: serif(.headline)]
+        AppFonts.register()
+        // Navigation bar titles are UIKit-drawn and ignore SwiftUI fonts.
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: AppFonts.uiFont(.largeTitle, weight: 700)]
+        UINavigationBar.appearance().titleTextAttributes = [.font: AppFonts.uiFont(.headline, weight: 600)]
     }
 
     var body: some Scene {
@@ -29,7 +25,7 @@ struct SteakApp: App {
                 .tint(.steakTint)
                 .preferredColorScheme(appearance.colorScheme)
                 .foregroundStyle(Theme.ink)
-                .fontDesign(.serif)
+                .font(.steak(.body))
         }
     }
 }

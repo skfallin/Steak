@@ -107,7 +107,7 @@ struct SteakButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.steak(.headline))
             .padding(.horizontal, 18)
             .frame(minHeight: 48)
             .foregroundStyle(prominent ? Color.white : Theme.ink)

@@ -79,7 +79,7 @@ struct HomeView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("steak.")
-                    .font(.largeTitle.bold())
+                    .font(.steakNumber(.largeTitle))
                     .foregroundStyle(Color.steakTint)
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
                     .font(.steak(.subheadline))
@@ -136,10 +136,10 @@ struct HomeView: View {
     private func statLine(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.subheadline)
+                .font(.steak(.subheadline))
                 .foregroundStyle(.white.opacity(0.85))
             Text("\(value) kcal")
-                .font(.title3.weight(.semibold).monospacedDigit())
+                .font(.steakNumber(.title3).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -153,7 +153,7 @@ struct HomeView: View {
 
         return VStack(alignment: .leading, spacing: Layout.large) {
             Text("Macro")
-                .font(.title2.bold())
+                .font(.steak(.title2, weight: .bold))
 
             VStack(spacing: Layout.medium) {
                 MacroBar(label: "Proteine", value: t.protein, target: targets.protein, color: Theme.proteinColor)
@@ -198,7 +198,7 @@ struct HomeView: View {
             Text("Oggi non hai registrato niente")
                 .font(.steak(.title3, weight: .semibold))
             Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
-                .font(.subheadline)
+                .font(.steak(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             Button(action: onAddTapped) {
@@ -218,7 +218,7 @@ struct HomeView: View {
     private func mealGroup(_ meal: MealType, entries: [FoodEntry]) -> some View {
         VStack(alignment: .leading, spacing: Layout.small) {
             Label(meal.label, systemImage: meal.icon)
-                .font(.headline)
+                .font(.steak(.headline))
                 .foregroundStyle(Color.steakTint)
                 .padding(.leading, 4)
 
@@ -252,7 +252,7 @@ struct HomeView: View {
         HStack(spacing: Layout.medium) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)
-                    .font(.body)
+                    .font(.steak(.body))
                     .lineLimit(1)
                 if !entry.brand.isEmpty {
                     Text(entry.brand)

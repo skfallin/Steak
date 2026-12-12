@@ -37,7 +37,7 @@ struct ProfileView: View {
                 HStack(spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(profile.name.isEmpty ? "Il tuo profilo" : profile.name)
-                            .font(.title2.bold())
+                            .font(.steak(.title2, weight: .bold))
                         Text("\(Double(profile.dailyCalorieGoal).kcalText) kcal al giorno")
                             .font(.steak(.subheadline))
                     }

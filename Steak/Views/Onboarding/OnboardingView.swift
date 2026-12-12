@@ -67,11 +67,11 @@ struct OnboardingView: View {
                 .padding(.bottom, 16)
 
             Text("steak.")
-                .font(.largeTitle.bold())
+                .font(.steakNumber(.largeTitle))
                 .foregroundStyle(Color.steakTint)
 
             Text("Segna quello che mangi.\nRaggiungi i tuoi obiettivi.")
-                .font(.body)
+                .font(.steak(.body))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
         }
@@ -152,7 +152,7 @@ struct OnboardingView: View {
         StepContainer(title: "Il tuo obiettivo giornaliero", subtitle: "Calcolato con la formula Mifflin-St Jeor. Puoi cambiarlo quando vuoi.") {
             VStack(spacing: Layout.large) {
                 Text("\(previewTarget)")
-                    .font(.largeTitle.weight(.semibold).monospacedDigit())
+                    .font(.steakNumber(.largeTitle).monospacedDigit())
                     .contentTransition(.numericText())
                 Text("kcal al giorno")
                     .foregroundStyle(.secondary)
@@ -196,7 +196,7 @@ struct OnboardingView: View {
                         withAnimation { step -= 1 }
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.title3.weight(.semibold))
+                            .font(.steak(.title3, weight: .semibold))
                             .frame(width: 56, height: 56)
                     }
                     .buttonStyle(SteakButtonStyle(prominent: false))
@@ -245,7 +245,7 @@ struct OnboardingView: View {
                 }
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
+                    .font(.steak(.title3))
                     .foregroundStyle(selected ? Color.steakTint : Color.secondary)
             }
             .padding(Layout.large)
@@ -352,7 +352,7 @@ private struct StepContainer<Content: View>: View {
             Spacer(minLength: Layout.xxLarge)
             VStack(spacing: Layout.small) {
                 Text(title)
-                    .font(.largeTitle.bold())
+                    .font(.steak(.largeTitle, weight: .bold))
                     .multilineTextAlignment(.center)
                 if let subtitle {
                     Text(subtitle)
