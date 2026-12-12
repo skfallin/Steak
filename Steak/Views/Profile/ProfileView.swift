@@ -160,23 +160,18 @@ struct ProfileView: View {
             ))
 
             if let manual = profile.manualCalorieGoal {
-                Stepper(value: Binding(
-                    get: { manual },
-                    set: {
-                        updateProfile(
-                            profile,
-                            keyPath: \.manualCalorieGoal,
-                            value: max(1000, min(6000, $0))
-                        )
+                UnitAwareNumberField(
+                    label: "Obiettivo giornaliero",
+                    value: Double(manual),
+                    display: { "\(Int($0))" },
+                    keyboard: .numberPad,
+                    suffix: "kcal",
+                    commit: { text in
+                        if let kcal = Int(text.trimmingCharacters(in: .whitespaces)), (1000...6000).contains(kcal) {
+                            updateProfile(profile, keyPath: \.manualCalorieGoal, value: kcal)
+                        }
                     }
-                ), in: 1000...6000, step: 50) {
-                    HStack {
-                        Text("Obiettivo giornaliero")
-                        Spacer()
-                        Text("\(manual) kcal")
-                            .foregroundStyle(Theme.muted)
-                    }
-                }
+                )
             } else {
                 LabeledContent("Obiettivo giornaliero") {
                     Text("\(profile.dailyCalorieGoal) kcal")
@@ -320,6 +315,8 @@ private struct UnitAwareNumberField: View {
     let label: String
     let value: Double
     let display: (Double) -> String
+    var keyboard: UIKeyboardType = .decimalPad
+    var suffix = ""
     let commit: (String) -> Void
 
     @State private var draft = ""
@@ -327,12 +324,17 @@ private struct UnitAwareNumberField: View {
 
     var body: some View {
         LabeledContent(label) {
-            TextField("", text: $draft, prompt: Text(display(value)).foregroundStyle(Theme.muted))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .focused($focused)
-                .accessibilityLabel(label)
-                .accessibilityValue(draft.isEmpty ? display(value) : draft)
+            HStack(spacing: Layout.xSmall) {
+                TextField("", text: $draft, prompt: Text(display(value)).foregroundStyle(Theme.muted))
+                    .keyboardType(keyboard)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focused)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(draft.isEmpty ? display(value) : draft)
+                if !suffix.isEmpty {
+                    Text(suffix).foregroundStyle(Theme.muted)
+                }
+            }
         }
         .onChange(of: focused) { _, isFocused in
             guard !isFocused, !draft.isEmpty else { return }
