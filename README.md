@@ -65,6 +65,12 @@
 
 Steak is an iPhone food journal for logging meals from product barcodes, Open Food Facts searches, or manual entries. Its source is available under a noncommercial license; it is not OSI-approved open source software.
 
+<p align="center">
+  <img src="Documentation/Screenshots/home-light.png" alt="Home in light mode: remaining calories ring and macro progress" width="240">
+  <img src="Documentation/Screenshots/home-dark.png" alt="Home in dark mode" width="240">
+  <img src="Documentation/Screenshots/profile-goal.png" alt="Profile with a typed custom daily calorie goal" width="240">
+</p>
+
 ### Features
 
 - **Barcode scanning:** Focused on GTIN product codes (`EAN-13`, `EAN-8`, and `UPC-E`). Generic QR codes and internal store codes are intentionally unsupported because they are not reliable product identifiers.
@@ -170,6 +176,11 @@ Follow these steps to build Steak from source locally.
 1. **Profile and calorie target:** Complete onboarding to compute a daily calorie target from your profile, or enable **Obiettivo personalizzato** in Profile to type a custom integer goal between `1000` and `6000` kcal. Metric/imperial units and Light/Dark/System appearance can be changed in Profile at any time.
 2. **Logging food:** Open the Add tab to scan a product barcode (`EAN-13`, `EAN-8`, `UPC-E`), run an explicit Open Food Facts search, or log an entry manually with serving-size adjustments.
 3. **Exporting a share card:** When at least one entry is logged for the day, tap the share button in the Home header and choose either the full day or an individual meal. The card is rendered on-device and opened in the system share sheet to save to Photos or share directly.
+
+<p align="center">
+  <img src="Documentation/Screenshots/share-day.png" alt="Share card for a full day: total kcal, goal, macros and every meal" width="300">
+  <img src="Documentation/Screenshots/share-meal.png" alt="Share card for a single meal" width="300">
+</p>
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
