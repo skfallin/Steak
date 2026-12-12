@@ -10,6 +10,8 @@ struct HomeView: View {
     @State private var entryBeingEdited: FoodEntry?
     @State private var isChoosingExport = false
     @State private var sharedImage: ShareImage?
+    @State private var exportFailed = false
+    @ScaledMetric(relativeTo: .headline) private var exportButtonSize = 44
 
     @Query(sort: \FoodEntry.createdAt, order: .reverse)
     private var allEntries: [FoodEntry]
@@ -72,7 +74,14 @@ struct HomeView: View {
             }
             Button("Annulla", role: .cancel) {}
         }
-        .sheet(item: $sharedImage) { ShareSheet(image: $0.image) }
+        .sheet(item: $sharedImage) { shared in
+            ShareSheet(image: shared.image) { sharedImage = nil }
+        }
+        .alert("Esportazione non riuscita", isPresented: $exportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Non è stato possibile creare l'immagine. Prova a esportare un solo pasto.")
+        }
     }
 
     private var dailyHeader: some View {
@@ -91,11 +100,11 @@ struct HomeView: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.headline)
                         .foregroundStyle(Color.steakTint)
-                        .frame(width: 44, height: 44)
-                        .steakPanel(radius: 22)
+                        .frame(width: exportButtonSize, height: exportButtonSize)
+                        .steakPanel(radius: exportButtonSize / 2)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Esporta")
+                .accessibilityLabel("Esporta come immagine")
             }
             if !dynamicTypeSize.isAccessibilitySize {
                 SteakIllustration()
@@ -266,7 +275,7 @@ struct HomeView: View {
             }
             Spacer()
             Text("\(entry.calories.kcalText)")
-                .font(.steak(.headline).monospacedDigit())
+                .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
             Text("kcal")
                 .font(.steak(.caption2))
                 .foregroundStyle(Theme.muted)
@@ -280,9 +289,16 @@ struct HomeView: View {
         let summary = ShareSummary(
             entries: todayEntries, date: .now, scope: scope, goal: profile?.dailyCalorieGoal ?? 2000
         )
-        let renderer = ImageRenderer(content: ShareCard(summary: summary))
-        renderer.scale = 3
-        sharedImage = renderer.uiImage.map { ShareImage(image: $0) }
+        // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
+        for scale in [3.0, 2.0, 1.0] {
+            let renderer = ImageRenderer(content: ShareCard(summary: summary))
+            renderer.scale = scale
+            if let image = renderer.uiImage {
+                sharedImage = ShareImage(image: image)
+                return
+            }
+        }
+        exportFailed = true
     }
 
     private func delete(_ entry: FoodEntry) {

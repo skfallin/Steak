@@ -10,8 +10,7 @@ struct ShareCard: View {
     private var isWholeDay: Bool { summary.scope == .day }
 
     private var heroLabel: String {
-        if case .meal(let meal) = summary.scope { return meal.label }
-        return "Totale giornata"
+        isWholeDay ? "Totale giornata" : "Totale pasto" // the meal name is already the section title
     }
 
     var body: some View {
@@ -22,6 +21,7 @@ struct ShareCard: View {
             ForEach(summary.sections, id: \.meal) { section in
                 mealSection(section)
             }
+            footer
         }
         .padding(Layout.xxLarge)
         .frame(width: Self.width, alignment: .leading)
@@ -53,6 +53,8 @@ struct ShareCard: View {
                     Text(summary.calories.kcalText)
                         .font(.steakNumber(.largeTitle, weight: .black).monospacedDigit())
                         .dynamicTypeSize(.accessibility3)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                     Text("kcal")
                         .font(.steak(.title3, weight: .semibold))
                 }
@@ -65,7 +67,10 @@ struct ShareCard: View {
                         .foregroundStyle(.white.opacity(0.85))
                     Text("\(summary.goal) kcal")
                         .font(.steakNumber(.title3).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
+                .layoutPriority(-1)
             }
         }
         .foregroundStyle(.white)
@@ -105,7 +110,7 @@ struct ShareCard: View {
                     .foregroundStyle(Color.steakTint)
                 Spacer()
                 Text("\(section.calories.kcalText) kcal")
-                    .font(.steak(.subheadline, weight: .semibold).monospacedDigit())
+                    .font(.steakNumber(.subheadline, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Theme.muted)
             }
             .padding(.leading, Layout.xSmall)
@@ -121,25 +126,51 @@ struct ShareCard: View {
     }
 
     private func entryRow(_ entry: FoodEntry) -> some View {
-        HStack(alignment: .top, spacing: Layout.medium) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.small) {
                 Text(entry.name)
                     .font(.steak(.callout))
-                Text(entry.portionText)
-                    .font(.steak(.caption).monospacedDigit())
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: Layout.small)
-            VStack(alignment: .trailing, spacing: 2) {
+                Spacer(minLength: Layout.small)
                 Text("\(entry.calories.kcalText) kcal")
-                    .font(.steak(.callout, weight: .semibold).monospacedDigit())
-                Text("P \(entry.protein.gramsText) · C \(entry.carbs.gramsText) · G \(entry.fat.gramsText)")
-                    .font(.steak(.caption2).monospacedDigit())
+                    .font(.steakNumber(.callout, weight: .semibold).monospacedDigit())
+            }
+            Text(entry.portionText)
+                .font(.steak(.caption).monospacedDigit())
+                .foregroundStyle(Theme.muted)
+            macroLine(entry)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Layout.large)
+        .padding(.vertical, Layout.medium)
+    }
+
+    /// Same colors as the totals row, one letter per macro.
+    private func macroLine(_ entry: FoodEntry) -> some View {
+        func part(_ tag: String, _ grams: Double, _ color: Color) -> Text {
+            Text(tag).foregroundStyle(color).fontWeight(.bold) + Text(" \(grams.gramsText) g")
+        }
+        let separator = Text("  ·  ")
+        return (part("P", entry.protein, Theme.proteinColor) + separator
+            + part("C", entry.carbs, Theme.carbsColor) + separator
+            + part("G", entry.fat, Theme.fatColor))
+            .font(.steak(.caption).monospacedDigit())
+            .foregroundStyle(Theme.muted)
+    }
+
+    private var footer: some View {
+        HStack(spacing: Layout.small) {
+            SteakIllustration().frame(width: 40)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("steak.")
+                    .font(.steakNumber(.headline))
+                    .foregroundStyle(Color.steakTint)
+                Text("il mio diario delle calorie")
+                    .font(.steak(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
-        .padding(.horizontal, Layout.large)
-        .padding(.vertical, Layout.medium)
+        .frame(maxWidth: .infinity)
+        .padding(.top, Layout.small)
     }
 }
 
@@ -151,9 +182,13 @@ struct ShareImage: Identifiable {
 
 struct ShareSheet: UIViewControllerRepresentable {
     let image: UIImage
+    /// Called when the user saved, sent or cancelled, so the host can close the sheet.
+    let onFinish: () -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in onFinish() }
+        return controller
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
