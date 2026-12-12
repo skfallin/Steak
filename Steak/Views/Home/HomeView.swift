@@ -8,6 +8,8 @@ struct HomeView: View {
     @State private var persistenceError: String?
     @State private var openEntryID: UUID?
     @State private var entryBeingEdited: FoodEntry?
+    @State private var isChoosingExport = false
+    @State private var sharedImage: ShareImage?
 
     @Query(sort: \FoodEntry.createdAt, order: .reverse)
     private var allEntries: [FoodEntry]
@@ -63,6 +65,14 @@ struct HomeView: View {
         .sheet(item: $entryBeingEdited) { entry in
             EditFoodEntrySheet(entry: entry)
         }
+        .confirmationDialog("Cosa vuoi esportare?", isPresented: $isChoosingExport, titleVisibility: .visible) {
+            Button("Tutta la giornata") { export(.day) }
+            ForEach(MealType.allCases.filter { meal in todayEntries.contains { $0.mealType == meal } }) { meal in
+                Button(meal.label) { export(.meal(meal)) }
+            }
+            Button("Annulla", role: .cancel) {}
+        }
+        .sheet(item: $sharedImage) { ShareSheet(image: $0.image) }
     }
 
     private var dailyHeader: some View {
@@ -76,6 +86,17 @@ struct HomeView: View {
                     .foregroundStyle(Theme.muted)
             }
             Spacer()
+            if !todayEntries.isEmpty {
+                Button { isChoosingExport = true } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.headline)
+                        .foregroundStyle(Color.steakTint)
+                        .frame(width: 44, height: 44)
+                        .steakPanel(radius: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Esporta")
+            }
             if !dynamicTypeSize.isAccessibilitySize {
                 SteakIllustration()
                     .frame(width: 78)
@@ -239,7 +260,7 @@ struct HomeView: View {
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
-                Text(portionText(entry))
+                Text(entry.portionText)
                     .font(.steak(.caption).monospacedDigit())
                     .foregroundStyle(Theme.muted)
             }
@@ -255,11 +276,13 @@ struct HomeView: View {
         .steakPanel(radius: 16)
     }
 
-    private func portionText(_ entry: FoodEntry) -> String {
-        if !entry.servingLabel.isEmpty {
-            return entry.servingLabel
-        }
-        return "\(entry.grams.gramsText) g"
+    private func export(_ scope: ShareScope) {
+        let summary = ShareSummary(
+            entries: todayEntries, date: .now, scope: scope, goal: profile?.dailyCalorieGoal ?? 2000
+        )
+        let renderer = ImageRenderer(content: ShareCard(summary: summary))
+        renderer.scale = 3
+        sharedImage = renderer.uiImage.map { ShareImage(image: $0) }
     }
 
     private func delete(_ entry: FoodEntry) {
@@ -271,11 +294,6 @@ struct HomeView: View {
             context.rollback()
             persistenceError = "L'alimento non è stato eliminato. Riprova."
         }
-    }
-
-    private func finiteSum(_ values: [Double]) -> Double {
-        let total = values.reduce(0, +)
-        return total.isFinite ? total : 0
     }
 }
 

@@ -84,4 +84,9 @@ final class FoodEntry {
         self.day = day
         self.createdAt = Date()
     }
+
+    /// Serving label when present, otherwise the logged grams.
+    var portionText: String {
+        servingLabel.isEmpty ? "\(grams.gramsText) g" : servingLabel
+    }
 }
