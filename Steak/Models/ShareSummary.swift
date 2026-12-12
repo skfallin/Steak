@@ -20,7 +20,7 @@ struct ShareSummary {
 
     let date: Date
     let scope: ShareScope
-    /// Non-empty meals only, in MealType order; entries oldest first.
+    /// Non-empty meals only, in MealType order; entries newest first, like the diary.
     let sections: [Section]
     let calories: Double
     let protein: Double
@@ -34,7 +34,7 @@ struct ShareSummary {
         self.goal = goal
         sections = MealType.allCases.compactMap { meal in
             if case .meal(let chosen) = scope, chosen != meal { return nil }
-            let mealEntries = entries.filter { $0.mealType == meal }.sorted { $0.createdAt < $1.createdAt }
+            let mealEntries = entries.filter { $0.mealType == meal }.sorted { $0.createdAt > $1.createdAt }
             return mealEntries.isEmpty ? nil : Section(meal: meal, entries: mealEntries)
         }
         let shown = sections.flatMap(\.entries)

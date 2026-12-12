@@ -41,15 +41,24 @@ enum AppFonts {
 
     /// The project generates its Info.plist, so there is no `UIAppFonts`: register at launch instead.
     static func register() {
-        guard let urls = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) else { return }
-        for url in urls {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        guard let url = Bundle.main.url(forResource: "SpaceGrotesk", withExtension: "ttf") else {
+            assertionFailure("SpaceGrotesk.ttf is not in the app bundle")
+            return
         }
+        var error: Unmanaged<CFError>?
+        if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error),
+           let error = error?.takeRetainedValue(),
+           CFErrorGetCode(error) != CTFontManagerError.alreadyRegistered.rawValue {
+            assertionFailure("Space Grotesk registration failed: \(error)")
+        }
+        // The variable font's default instance is the Light one.
+        assert(UIFont(name: "SpaceGrotesk-Light", size: 12) != nil, "Space Grotesk was registered but UIKit cannot find it")
     }
 
     /// UIKit twin of `Font.steak`, for navigation bar titles (UIKit-drawn, they ignore SwiftUI fonts).
     static func uiFont(_ style: UIFont.TextStyle, weight: CGFloat) -> UIFont {
-        let size = UIFont.preferredFont(forTextStyle: style).pointSize
+        // Base size at the default category: UIFontMetrics does the scaling, so don't start from an already scaled size.
+        let size = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
         let wght = UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String)
         let descriptor = UIFontDescriptor(fontAttributes: [
             .family: family,

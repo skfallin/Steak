@@ -19,7 +19,7 @@ enum MealType: String, CaseIterable, Identifiable, Codable {
         case .breakfast: return "sunrise.fill"
         case .lunch: return "sun.max.fill"
         case .dinner: return "moon.stars.fill"
-        case .snack: return "cookie.fill"
+        case .snack: return "takeoutbag.and.cup.and.straw.fill"
         }
     }
 
