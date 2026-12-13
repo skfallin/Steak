@@ -89,4 +89,11 @@ final class FoodEntry {
     var portionText: String {
         servingLabel.isEmpty ? "\(grams.gramsText) g" : servingLabel
     }
+
+    /// VoiceOver label: "Yogurt greco, Chobani, 100 g, 130 chilocalorie" (brand omitted when empty).
+    var accessibilityDescription: String {
+        [name, brand, portionText, "\(calories.kcalText) chilocalorie"]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
 }

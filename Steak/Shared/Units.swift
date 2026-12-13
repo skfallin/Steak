@@ -24,7 +24,7 @@ enum Units {
 
     /// Weight value in kg from a user-entered display string.
     static func parseWeightToKg(_ text: String, system: UnitsSystem) -> Double? {
-        guard let value = parse(text), value > 0 else { return nil }
+        guard let value = parseDecimal(text), value > 0 else { return nil }
         switch system {
         case .metric: return value
         case .imperial: return value / 2.20462
@@ -33,16 +33,17 @@ enum Units {
 
     /// Height value in cm from a user-entered display string.
     static func parseHeightToCm(_ text: String, system: UnitsSystem) -> Double? {
-        guard let value = parse(text), value > 0 else { return nil }
+        guard let value = parseDecimal(text), value > 0 else { return nil }
         switch system {
         case .metric: return value
         case .imperial: return value * 2.54
         }
     }
 
-    private static func parse(_ text: String) -> Double? {
+    /// Decimal from user input: trims spaces/newlines, accepts a comma, rejects non-finite values.
+    static func parseDecimal(_ text: String) -> Double? {
         guard let value = Double(text.replacingOccurrences(of: ",", with: ".")
-            .trimmingCharacters(in: .whitespaces)), value.isFinite else {
+            .trimmingCharacters(in: .whitespacesAndNewlines)), value.isFinite else {
             return nil
         }
         return value
