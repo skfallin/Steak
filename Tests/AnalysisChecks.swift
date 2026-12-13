@@ -65,6 +65,108 @@ struct AnalysisChecks {
         // A new analysis starts queued and empty.
         let fresh = DishAnalysis(photoFilename: "x.jpg")
         precondition(fresh.status == .queued && fresh.confidence == nil && fresh.ingredients.isEmpty && fresh.questions.isEmpty)
-        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete.")
+        checkPayload()
+        checkRevisionMerge()
+        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge.")
+    }
+
+    /// Valid payload as a dictionary; each check mutates one field and re-encodes.
+    static func validPayload() -> [String: Any] {
+        [
+            "is_food": true, "not_food_reason": "", "dish_name": "Pasta all'olio",
+            "confidence": "medium", "confidence_reason": "Condimento non visibile",
+            "ingredients": [
+                ["id": "i1", "name": "Pasta", "state": "cotta", "grams": 200, "kcal_per_100g": 150, "protein_per_100g": 5, "carbs_per_100g": 30, "fat_per_100g": 1],
+                ["id": "i2", "name": "Olio", "state": "crudo", "grams": 10, "kcal_per_100g": 884, "protein_per_100g": 0, "carbs_per_100g": 0, "fat_per_100g": 100],
+            ] as [[String: Any]],
+            "questions": [["id": "q1", "text": "Quanto olio?", "suggestions": ["Un filo", "Un cucchiaio"]]] as [[String: Any]],
+        ]
+    }
+
+    static func decode(_ mutate: (inout [String: Any]) -> Void) -> Result<AnalysisPayload, AnalysisValidationError> {
+        var json = validPayload()
+        mutate(&json)
+        let data = try! JSONSerialization.data(withJSONObject: json)
+        do { return .success(try AnalysisPayload.decodeValidated(data)) } catch { return .failure(error) }
+    }
+
+    static func setIngredient(_ json: inout [String: Any], _ index: Int, _ key: String, _ value: Any) {
+        var list = json["ingredients"] as! [[String: Any]]
+        list[index][key] = value
+        json["ingredients"] = list
+    }
+
+    static func checkPayload() {
+        let ok = try! decode { _ in }.get()
+        precondition(ok.dishName == "Pasta all'olio" && ok.confidence == .medium && ok.storedIngredients.count == 2)
+        precondition(abs(ok.storedIngredients.totals.kcal - 388.4) < 0.001 && ok.storedIngredients.allSatisfy { !$0.isManual })
+        precondition(ok.questions.count == 1 && ok.questions[0].suggestions == ["Un filo", "Un cucchiaio"])
+
+        func fails(_ expected: AnalysisValidationError, _ mutate: (inout [String: Any]) -> Void, _ line: UInt = #line) {
+            guard case .failure(let e) = decode(mutate) else { preconditionFailure("expected \(expected), got success, line \(line)") }
+            precondition(e == expected, "expected \(expected), got \(e), line \(line)")
+        }
+        fails(.invalidIngredient(id: "i1")) { setIngredient(&$0, 0, "kcal_per_100g", 901) }
+        fails(.invalidIngredient(id: "i1")) { setIngredient(&$0, 0, "grams", -1) }
+        fails(.invalidIngredient(id: "i1")) { setIngredient(&$0, 0, "grams", 3001) }
+        fails(.invalidIngredient(id: "i2")) { setIngredient(&$0, 1, "fat_per_100g", 101) }
+        fails(.invalidIngredient(id: "i2")) { setIngredient(&$0, 1, "protein_per_100g", -0.5) }
+        fails(.invalidIngredient(id: "i1")) { setIngredient(&$0, 0, "name", "  ") }
+        fails(.invalidIngredient(id: "")) { setIngredient(&$0, 0, "id", "") }
+        precondition(try! decode { setIngredient(&$0, 0, "kcal_per_100g", 900); setIngredient(&$0, 0, "grams", 3000); setIngredient(&$0, 0, "fat_per_100g", 100) }.get().ingredients.count == 2, "limits are inclusive")
+        fails(.malformed) { setIngredient(&$0, 0, "grams", "200") }
+        fails(.malformed) { $0["confidence"] = "certain" }
+        fails(.malformed) { $0.removeValue(forKey: "dish_name") }
+        fails(.emptyDishName) { $0["dish_name"] = "  " }
+        fails(.duplicateID("i1")) { setIngredient(&$0, 1, "id", "i1") }
+        fails(.noIngredients) { $0["ingredients"] = [[String: Any]]() }
+        fails(.tooManyQuestions) { $0["questions"] = (1...4).map { ["id": "q\($0)", "text": "?", "suggestions": [String]()] as [String: Any] } }
+        fails(.notFood("È un gatto")) { $0["is_food"] = false; $0["not_food_reason"] = "È un gatto" }
+        fails(.notFood("È un gatto")) { $0["is_food"] = false; $0["not_food_reason"] = "È un gatto"; $0["ingredients"] = [[String: Any]]() }
+        let six = try! decode { $0["questions"] = [["id": "q1", "text": "?", "suggestions": ["a", "b", "c", "d", "e", "f"]] as [String: Any]] }.get()
+        precondition(six.questions[0].suggestions == ["a", "b", "c", "d"], "suggestions truncated")
+
+        do {
+            _ = try AnalysisPayload.decodeValidated(Data(#"{"is_food": tr"#.utf8))
+            preconditionFailure("truncated JSON must throw")
+        } catch { precondition(error == .malformed) }
+
+        let fenced = AnalysisPayload.extractJSONObject(from: "Ecco:\n```json\n{\"a\":1}\n```")!
+        precondition(try! JSONSerialization.jsonObject(with: fenced) as? [String: Int] == ["a": 1])
+        precondition(AnalysisPayload.extractJSONObject(from: "niente") == nil)
+        precondition(AnalysisPayload.extractJSONObject(from: "} {") == nil)
+
+        let schema = AnalysisPayload.jsonSchema
+        precondition(schema["additionalProperties"] as? Bool == false)
+        precondition((schema["required"] as! [String]).sorted() == ["confidence", "confidence_reason", "dish_name", "ingredients", "is_food", "not_food_reason", "questions"])
+        let props = schema["properties"] as! [String: [String: Any]]
+        precondition(props["confidence"]?["enum"] as? [String] == ["high", "medium", "low"])
+        let item = (props["ingredients"]!["items"]) as! [String: Any]
+        precondition(item["additionalProperties"] as? Bool == false && (item["required"] as! [String]).count == 8)
+        precondition(JSONSerialization.isValidJSONObject(schema))
+    }
+
+    static func checkRevisionMerge() {
+        func ing(_ id: String, _ name: String, _ grams: Double, manual: Bool = false) -> AnalysisIngredient {
+            AnalysisIngredient(id: id, name: name, state: "", grams: grams, kcalPer100g: 100, proteinPer100g: 1, carbsPer100g: 1, fatPer100g: 1, isManual: manual)
+        }
+        // Manual i1 (150 g) is sent back at 250 g by the model; correction does not name it.
+        let kept = RevisionMerge.apply(revised: [ing("i1", "Pasta", 250)], current: [ing("i1", "Pasta", 150, manual: true)], correction: "era pollo")
+        precondition(kept == [ing("i1", "Pasta", 150, manual: true)])
+        // Correction names it (case and accent insensitive): model grams win, no longer manual.
+        let named = RevisionMerge.apply(revised: [ing("i1", "Pasta", 250)], current: [ing("i1", "Pasta", 150, manual: true)], correction: "la PASTA era 250 grammi")
+        precondition(named == [ing("i1", "Pasta", 250)])
+        let accent = RevisionMerge.apply(revised: [ing("i1", "Perù", 250)], current: [ing("i1", "Perù", 150, manual: true)], correction: "peru")
+        precondition(accent[0].grams == 250 && !accent[0].isManual)
+        // Manual ingredient dropped by the model is restored at the end, unless named.
+        let current = [ing("i1", "Pasta", 150, manual: true), ing("i2", "Olio", 10)]
+        let restored = RevisionMerge.apply(revised: [ing("i3", "Riso", 80)], current: current, correction: "c'era solo riso")
+        precondition(restored.map(\.id) == ["i3", "i1"] && restored[1] == current[0], "manual restored, non-manual i2 stays removed")
+        let removedByName = RevisionMerge.apply(revised: [ing("i3", "Riso", 80)], current: current, correction: "niente pasta")
+        precondition(removedByName.map(\.id) == ["i3"])
+        // New ids are accepted.
+        precondition(RevisionMerge.apply(revised: [ing("i1", "Pasta", 100), ing("i3", "Parmigiano", 10)], current: [ing("i1", "Pasta", 100)], correction: "").map(\.id) == ["i1", "i3"])
+        // Empty name never counts as cited.
+        precondition(RevisionMerge.apply(revised: [ing("i1", "", 250)], current: [ing("i1", "", 150, manual: true)], correction: "qualcosa")[0].grams == 150)
     }
 }
