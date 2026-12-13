@@ -92,6 +92,7 @@ enum AppTab: Hashable {
 struct MainTabView: View {
     let profile: UserProfile
     @State private var selection: AppTab = MainTabView.initialTab()
+    @State private var toasts = ToastCenter()
 
     private static func initialTab() -> AppTab {
         let args = ProcessInfo.processInfo.arguments
@@ -116,5 +117,10 @@ struct MainTabView: View {
         }
         .tint(.steakTint)
         .scrollEdgeEffectHidden(true, for: .bottom)
+        .overlay(alignment: .bottom) {
+            // Sits above the floating tab bar; only the capsule itself takes touches.
+            ToastOverlay().padding(.bottom, 72)
+        }
+        .environment(toasts)
     }
 }
