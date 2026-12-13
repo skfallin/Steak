@@ -1,0 +1,4 @@
+// Copy this file to Config/Local.xcconfig (git-ignored) to enable the
+// Time Sensitive notification entitlement. It needs a signing team whose
+// provisioning profile includes the capability; the project builds without it.
+CODE_SIGN_ENTITLEMENTS = Config/Steak.entitlements
