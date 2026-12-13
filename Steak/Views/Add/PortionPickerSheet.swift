@@ -86,14 +86,9 @@ struct PortionPickerSheet: View {
                     .padding(18)
                     .steakPanel(radius: 20)
 
-                    previewCard
+                    NutritionPreview(calories: scaled.calories, protein: scaled.protein, carbs: scaled.carbs, fat: scaled.fat)
 
-                    Picker("Pasto", selection: $mealType) {
-                        ForEach(MealType.allCases) { meal in
-                            Label(meal.label, systemImage: meal.icon).tag(meal)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    MealPicker(selection: $mealType)
                 }
                 .padding(20)
             }
@@ -140,39 +135,6 @@ struct PortionPickerSheet: View {
             }
         }
         .padding(.top, 4)
-    }
-
-    private var previewCard: some View {
-        VStack(spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(scaled.calories.kcalText)
-                    .font(.steakNumber(.largeTitle).monospacedDigit())
-                    .contentTransition(.numericText())
-                Text("kcal")
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .animation(.smooth, value: scaled.calories)
-
-            HStack(spacing: 0) {
-                macroPill("P", value: scaled.protein, color: Theme.proteinColor)
-                macroPill("C", value: scaled.carbs, color: Theme.carbsColor)
-                macroPill("G", value: scaled.fat, color: Theme.fatColor)
-            }
-        }
-        .padding(18)
-        .steakPanel(fill: Theme.blush, radius: 20)
-    }
-
-    private func macroPill(_ label: String, value: Double, color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(label)
-                .font(.steak(.subheadline))
-                .foregroundStyle(color)
-            Text("\(value.gramsText) g")
-                .font(.steak(.subheadline, weight: .semibold).monospacedDigit())
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var addButton: some View {

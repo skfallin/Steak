@@ -80,12 +80,7 @@ struct ManualFoodForm: View {
                 }
 
                 Section("Pasto") {
-                    Picker("Pasto", selection: $mealType) {
-                        ForEach(MealType.allCases) { meal in
-                            Label(meal.label, systemImage: meal.icon).tag(meal)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    MealPicker(selection: $mealType)
                 }
                 }
                 .listRowBackground(Theme.surface)

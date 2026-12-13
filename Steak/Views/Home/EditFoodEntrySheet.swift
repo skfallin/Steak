@@ -73,6 +73,11 @@ struct EditFoodEntrySheet: View {
         ) ? values : nil
     }
 
+    /// Live values for the typed grams; the saved ones while the grams are empty or invalid.
+    private var preview: (calories: Double, protein: Double, carbs: Double, fat: Double) {
+        scaledNutrition ?? (originalCalories, originalProtein, originalCarbs, originalFat)
+    }
+
     private var canSave: Bool {
         let mealChanged = mealType != entry.mealType
         guard canEditGrams else { return mealChanged }
@@ -103,13 +108,19 @@ struct EditFoodEntrySheet: View {
                     }
                 }
 
+                Section {
+                    NutritionPreview(
+                        calories: preview.calories,
+                        protein: preview.protein,
+                        carbs: preview.carbs,
+                        fat: preview.fat
+                    )
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+
                 Section("Pasto") {
-                    Picker("Pasto", selection: $mealType) {
-                        ForEach(MealType.allCases) { meal in
-                            Label(meal.label, systemImage: meal.icon).tag(meal)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    MealPicker(selection: $mealType)
                 }
                 }
                 .listRowBackground(Theme.surface)
