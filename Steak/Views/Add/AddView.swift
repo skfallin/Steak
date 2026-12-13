@@ -8,7 +8,10 @@ final class AddViewModel {
     var searchText = ""
     var results: [OFFProduct] = []
     var isSearching = false
+    var isWaitingForRateLimit = false
     var searchError: String?
+    /// Last submitted query; nil until the first search.
+    var lastSearchedTerm: String?
     var selectedProduct: OFFProduct?
     var showManualForm = false
     var manualPrefill: OFFProduct?
@@ -18,22 +21,32 @@ final class AddViewModel {
     var lookupFailed: OFFProduct?
     var isLookingUpBarcode = false
     var scannerError: String?
+    /// Bumped when a scanned barcode finds its product; drives the success haptic.
+    private(set) var scanFoundCount = 0
 
     private var searchTask: Task<Void, Never>?
+    private var lookupTask: Task<Void, Never>?
+    /// Tells a late rate-limit callback apart from the current search.
+    private var searchID = 0
     private let service = OpenFoodFactsService.shared
 
     func submitSearch() {
         searchTask?.cancel()
-        let term = searchText
-        guard !term.trimmingCharacters(in: .whitespaces).isEmpty else {
+        searchID += 1
+        isWaitingForRateLimit = false
+        searchError = nil
+        let term = searchText.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty else {
             results = []
             isSearching = false
-            searchError = nil
+            lastSearchedTerm = nil
             return
         }
         isSearching = true
+        lastSearchedTerm = term
+        let id = searchID
         searchTask = Task { [weak self] in
-            await self?.runSearch(term)
+            await self?.runSearch(term, id: id)
         }
     }
 
@@ -41,7 +54,10 @@ final class AddViewModel {
         searchText = ""
         results = []
         isSearching = false
+        isWaitingForRateLimit = false
         searchError = nil
+        lastSearchedTerm = nil
+        searchID += 1
         searchTask?.cancel()
     }
 
@@ -49,9 +65,15 @@ final class AddViewModel {
     func handleScannedCode(_ code: String, fallback: OFFProduct?) {
         guard !isLookingUpBarcode, selectedProduct == nil else { return }
         isLookingUpBarcode = true
-        Task { [weak self] in
+        lookupTask = Task { [weak self] in
             await self?.lookup(code, fallback: fallback)
         }
+    }
+
+    func cancelLookup() {
+        lookupTask?.cancel()
+        lookupTask = nil
+        resumeScanner()
     }
 
     func addManually(_ prefill: OFFProduct?) {
@@ -68,21 +90,34 @@ final class AddViewModel {
         isLookingUpBarcode = false
     }
 
-    private func runSearch(_ term: String) async {
+    private func runSearch(_ term: String, id: Int) async {
         do {
-            let products = try await service.search(term)
+            let products = try await service.search(term) { [weak self] seconds in
+                Task { @MainActor in
+                    await self?.showRateLimitWait(seconds, id: id)
+                }
+            }
             guard !Task.isCancelled else { return }
             results = products.filter(\.hasNutrition)
-            searchError = results.isEmpty ? "Nessun alimento trovato per “\(term)”." : nil
+            isWaitingForRateLimit = false
             isSearching = false
         } catch is CancellationError {
             // Superseded by a newer query.
         } catch {
             guard !Task.isCancelled else { return }
             results = []
-            searchError = (error as? OFFError)?.errorDescription ?? "Ricerca non riuscita."
+            searchError = (error as? OFFError ?? .badResponse).errorDescription
+            isWaitingForRateLimit = false
             isSearching = false
         }
+    }
+
+    private func showRateLimitWait(_ seconds: Int, id: Int) async {
+        guard id == searchID else { return }
+        isWaitingForRateLimit = true
+        try? await Task.sleep(for: .seconds(seconds))
+        // The wait is over and the request starts.
+        if id == searchID { isWaitingForRateLimit = false }
     }
 
     private func lookup(_ barcode: String, fallback: OFFProduct?) async {
@@ -97,8 +132,11 @@ final class AddViewModel {
             failed = true
             barcodeLog("lookup failed: \(String(reflecting: type(of: error))): \(String(describing: error))")
         }
+        // Cancelled from the scanner: no sheet, no alert.
+        guard !Task.isCancelled else { return }
 
         if let product = found?.hasNutrition == true ? found : fallback {
+            scanFoundCount += 1
             selectedProduct = product
             barcodeLog("lookup succeeded: \(barcode)")
             return
@@ -165,7 +203,6 @@ struct AddView: View {
                             .ignoresSafeArea()
                             .allowsHitTesting(false)
                         scannerGuide
-                            .allowsHitTesting(false)
                     } else {
                         AtmosphericBackground()
                         if isSearchPresented {
@@ -295,6 +332,7 @@ struct AddView: View {
                     scannerGuideFrame = frame
                 }
                 .shadow(color: .black.opacity(0.35), radius: 8)
+                .allowsHitTesting(false)
 
             scannerStatus
                 .padding(.horizontal, 24)
@@ -305,13 +343,18 @@ struct AddView: View {
     @ViewBuilder
     private var scannerStatus: some View {
         if vm.isLookingUpBarcode {
-            Label {
-                Text("Cerco il codice…")
-            } icon: {
-                ProgressView()
-                    .controlSize(.small)
+            VStack(spacing: Layout.medium) {
+                Label {
+                    Text("Cerco il codice…")
+                } icon: {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                .scannerStatusStyle
+                Button("Annulla") { vm.cancelLookup() }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
             }
-            .scannerStatusStyle
         } else if let scannerError = vm.scannerError {
             Label(scannerError, systemImage: "exclamationmark.triangle.fill")
                 .scannerStatusStyle
@@ -324,31 +367,57 @@ struct AddView: View {
     private var searchResults: some View {
         ScrollView {
             LazyVStack(spacing: Layout.small) {
-                if vm.isSearching && vm.results.isEmpty {
-                    ProgressView()
-                        .padding(.vertical, 28)
-                } else if vm.results.isEmpty {
-                    VStack(spacing: 8) {
-                        Text(vm.searchError ?? "Inquadra un codice a barre\no scrivi per cercare un alimento.")
-                            .font(.steak(.subheadline))
-                            .foregroundStyle(Theme.muted)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.vertical, 26)
-                } else {
-                    ForEach(vm.results) { product in
-                        SearchResultRow(product: product) {
-                            isSearchPresented = false
-                            vm.selectedProduct = product
+                // On top, so a new query shows it is loading over the old results.
+                if vm.isSearching {
+                    Group {
+                        if vm.isWaitingForRateLimit {
+                            ProgressView("Ancora un attimo…")
+                        } else {
+                            ProgressView()
                         }
+                    }
+                    .font(.steak(.subheadline))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.vertical, 28)
+                }
+                ForEach(vm.results) { product in
+                    SearchResultRow(product: product) {
+                        isSearchPresented = false
+                        vm.selectedProduct = product
                     }
                 }
             }
             .padding(.horizontal, Layout.large)
             .padding(.vertical, Layout.medium)
         }
+        .overlay {
+            if !vm.isSearching && vm.results.isEmpty {
+                searchPlaceholder
+            }
+        }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.paper)
+    }
+
+    @ViewBuilder
+    private var searchPlaceholder: some View {
+        if let error = vm.searchError {
+            ContentUnavailableView {
+                Label("Ricerca non riuscita", systemImage: "exclamationmark.magnifyingglass")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Riprova") { vm.submitSearch() }
+            }
+        } else if let term = vm.lastSearchedTerm {
+            ContentUnavailableView.search(text: term)
+        } else {
+            Text("Inquadra un codice a barre\no scrivi per cercare un alimento.")
+                .font(.steak(.subheadline))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Layout.large)
+        }
     }
 
     // MARK: - Permission states

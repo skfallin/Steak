@@ -191,11 +191,13 @@ struct OpenFoodFactsService {
     }
 
     /// Full-text search via the dedicated search service.
-    func search(_ term: String) async throws -> [OFFProduct] {
+    /// `onRateLimitWait` gets the seconds before each wait on the rate limiter.
+    func search(_ term: String, onRateLimitWait: (@Sendable (Int) -> Void)? = nil) async throws -> [OFFProduct] {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         // Wait out the rate limit; a newer query cancels this task and its sleep.
         while let seconds = await Self.searchRateLimiter.acquire() {
+            onRateLimitWait?(seconds)
             try await Task.sleep(for: .seconds(seconds))
         }
 
