@@ -179,24 +179,34 @@ struct ShareCard: View {
 
 /// The share card as PNG. Holds only what the card shows and renders it when the share sheet asks for the data.
 struct ShareCardImage: Transferable {
-    let summary: ShareSummary
+    /// Main-actor box: keeps the type Sendable while the card's models are read only on the main actor, where they live.
+    @MainActor private final class Source {
+        let summary: ShareSummary
 
-    struct RenderFailed: Error {}
+        init(summary: ShareSummary) { self.summary = summary }
 
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { image in
-            try await image.pngData()
+        func pngData() throws -> Data {
+            // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
+            for scale in [3.0, 2.0, 1.0] {
+                let renderer = ImageRenderer(content: ShareCard(summary: summary))
+                renderer.scale = scale
+                if let data = renderer.uiImage?.pngData() { return data }
+            }
+            throw RenderFailed()
         }
     }
 
-    @MainActor
-    private func pngData() throws -> Data {
-        // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
-        for scale in [3.0, 2.0, 1.0] {
-            let renderer = ImageRenderer(content: ShareCard(summary: summary))
-            renderer.scale = scale
-            if let data = renderer.uiImage?.pngData() { return data }
+    struct RenderFailed: Error {}
+
+    private let source: Source
+
+    @MainActor init(summary: ShareSummary) {
+        source = Source(summary: summary)
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { image in
+            try await image.source.pngData()
         }
-        throw RenderFailed()
     }
 }
