@@ -37,7 +37,7 @@ struct SteakApp: App {
                 .font(.steak(.body))
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { AnalysisEngine.shared.pump() }
+            if phase == .active { AnalysisEngine.shared.sceneBecameActive() }
         }
         // Wakes the app to collect uploads that finished while it was suspended or terminated.
         .backgroundTask(.urlSession(AnalysisEngine.sessionIdentifier)) {

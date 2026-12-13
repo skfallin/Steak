@@ -218,7 +218,12 @@ struct AnalysisChecks {
         for s in [AnalysisStatus.queued, .needsDetail, .toConfirm, .confirmed, .failed] {
             precondition(AnalysisStateMachine.recoverOnLaunch(p(s), hasLiveTask: false) == p(s))
         }
-
+        // Backoff: a queued retry waits for its slot whoever calls pump().
+        let now = Date(timeIntervalSince1970: 1000)
+        precondition(AnalysisStateMachine.isDue(notBefore: nil, now: now))
+        precondition(AnalysisStateMachine.isDue(notBefore: now, now: now))
+        precondition(AnalysisStateMachine.isDue(notBefore: now.addingTimeInterval(-1), now: now))
+        precondition(!AnalysisStateMachine.isDue(notBefore: now.addingTimeInterval(10), now: now))
     }
 
     static func checkEngineInputs() {

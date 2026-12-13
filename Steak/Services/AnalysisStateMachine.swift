@@ -15,6 +15,9 @@ enum AnalysisStateMachine {
 
     static func allowsQuestions(_ p: AnalysisProgress) -> Bool { p.questionRounds < maxQuestionRounds }
 
+    /// A queued analysis waiting out `afterFailure`'s `retryAfter` is not sent before its slot.
+    static func isDue(notBefore: Date?, now: Date) -> Bool { notBefore.map { $0 <= now } ?? true }
+
     static func afterSuccess(_ p: AnalysisProgress, questionCount: Int) -> AnalysisProgress {
         var next = p
         next.attempts = 0

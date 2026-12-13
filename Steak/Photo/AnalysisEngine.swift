@@ -29,6 +29,8 @@ final class AnalysisEngine {
     @ObservationIgnored private let notificationRouter = NotificationRouter()
     /// The live upload of each analysis: a completion from any other task with the same id is stale.
     @ObservationIgnored private var inFlight: [UUID: URLSessionTask] = [:]
+    /// Retry slots from `afterFailure`: no pump() caller may send a backing-off analysis early.
+    @ObservationIgnored private var notBefore: [UUID: Date] = [:]
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isNetworkSatisfied = false
     @ObservationIgnored private var backgroundEventsDone: CheckedContinuation<Void, Never>?
@@ -63,7 +65,10 @@ final class AnalysisEngine {
         Task { await recoverInterruptedAnalyses() }
         monitor.pathUpdateHandler = { path in
             let satisfied = path.status == .satisfied
-            Task { @MainActor in AnalysisEngine.shared.networkChanged(satisfied: satisfied) }
+            // The main queue keeps path updates in order; separate Tasks could swap them.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { AnalysisEngine.shared.networkChanged(satisfied: satisfied) }
+            }
         }
         monitor.start(queue: DispatchQueue(label: "com.fra.steak.photo-analysis.network"))
     }
@@ -79,6 +84,13 @@ final class AnalysisEngine {
             backgroundEventsDone?.resume()
             backgroundEventsDone = continuation
         }
+    }
+
+    /// In the foreground no background launch is pending: a flag left by events the system never asked for must not
+    /// make the next background wake return before its events arrive.
+    func sceneBecameActive() {
+        backgroundEventsFinishedEarly = false
+        pump()
     }
 
     fileprivate func finishBackgroundEvents() {
@@ -139,6 +151,7 @@ final class AnalysisEngine {
     }
 
     private func requeue(_ analysis: DishAnalysis) {
+        notBefore[analysis.id] = nil
         analysis.attempts = 0
         analysis.lastErrorCode = nil
         analysis.status = .queued
@@ -149,6 +162,7 @@ final class AnalysisEngine {
     /// Stops the upload of a deleted analysis; a no-op when nothing is in flight.
     func cancel(analysisID: UUID) {
         inFlight.removeValue(forKey: analysisID)?.cancel()
+        notBefore[analysisID] = nil
         try? FileManager.default.removeItem(at: Self.uploadFile(for: analysisID))
     }
 
@@ -156,6 +170,7 @@ final class AnalysisEngine {
     func cancelAll() {
         for task in inFlight.values { task.cancel() }
         inFlight = [:]
+        notBefore = [:]
         try? FileManager.default.removeItem(at: Self.uploadsFolder)
         // If the wipe then fails to save, the analyses must not stay `analyzing` with no upload behind them.
         for analysis in fetch(.analyzing) { analysis.status = .queued }
@@ -169,7 +184,8 @@ final class AnalysisEngine {
     /// Starts every queued analysis, all in parallel, when the network is up.
     func pump() {
         guard isStarted, isNetworkSatisfied else { return }
-        let queued = fetch(.queued).filter { inFlight[$0.id] == nil }
+        let now = Date.now
+        let queued = fetch(.queued).filter { inFlight[$0.id] == nil && AnalysisStateMachine.isDue(notBefore: notBefore[$0.id], now: now) }
         guard !queued.isEmpty else { return }
         let settings = AIProviderSettings.load(from: .standard)
         let apiKey = KeychainStore().read(account: settings.keychainAccount)
@@ -229,6 +245,7 @@ final class AnalysisEngine {
     fileprivate func complete(analysisID id: UUID, taskIdentifier: Int, statusCode: Int?, body: Data, transportError: URLError.Code?, host: String?) {
         if let current = inFlight[id], current.taskIdentifier != taskIdentifier { return } // replaced by a newer upload
         inFlight[id] = nil
+        notBefore[id] = nil
         try? FileManager.default.removeItem(at: Self.uploadFile(for: id))
         #if DEBUG
         print("[AnalysisEngine] \(id.uuidString) HTTP \(statusCode.map(String.init) ?? "-")")
@@ -281,16 +298,23 @@ final class AnalysisEngine {
         let (progress, retryAfter) = AnalysisStateMachine.afterFailure(analysis.progress, error: error)
         analysis.progress = progress
         guard let retryAfter else { return }
+        let id = analysis.id
+        let due = Date.now.addingTimeInterval(retryAfter)
+        notBefore[id] = due
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(retryAfter))
-            self?.pump()
+            guard let self else { return }
+            // Its own slot only: a later failure may have set a newer one. Clearing it survives wall-clock changes.
+            if notBefore[id] == due { notBefore[id] = nil }
+            pump()
         }
     }
 
     /// In the app, the first result opens its sheet; the others wait in the diary. Outside, a notification.
     private func present(_ analysis: DishAnalysis) {
         guard analysis.status == .toConfirm || analysis.status == .needsDetail else { return }
-        if UIApplication.shared.applicationState == .active {
+        // `.inactive` too: a banner there would be dropped, since the router has no willPresent.
+        if UIApplication.shared.applicationState != .background {
             if route == nil { route = .review(analysis.id) }
         } else {
             AnalysisNotifications.post(for: analysis, dishName: analysis.entry?.name ?? "")

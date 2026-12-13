@@ -18,9 +18,4 @@ extension AnalysisError {
         case .notConfigured: "Configura un provider AI in Impostazioni per analizzare le foto dei piatti."
         }
     }
-
-    /// Stored `lastErrorCode` back to an error; an unknown or missing code reads as an unreadable response.
-    init(storedCode: String?) {
-        self = storedCode.flatMap(AnalysisError.init(code:)) ?? .invalidResponse
-    }
 }
