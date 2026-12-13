@@ -107,6 +107,7 @@ private struct DiaryList: View {
 
         List {
             VStack(alignment: .leading, spacing: Layout.xxLarge) {
+                PendingDishesCard()
                 ringCard(summary)
                 macroCard(summary)
                 if entries.isEmpty {
@@ -301,19 +302,27 @@ private struct DiaryList: View {
 
     private func row(_ entry: FoodEntry) -> some View {
         // The clear row background and the opaque card hide the system highlight, so the row gives its own press feedback.
-        Button { entryBeingEdited = entry } label: {
-            FoodEntryRow(entry: entry)
-                .foregroundStyle(Theme.ink) // keeps the row from taking the tint
+        Button { open(entry) } label: {
+            Group {
+                if let status = entry.analysis?.status {
+                    FoodEntryRow(entry: entry, accessibilityStatus: AnalysisStatusBadge.accessibilityStatus(status)) {
+                        AnalysisStatusBadge(status: status)
+                    }
+                } else {
+                    FoodEntryRow(entry: entry)
+                }
+            }
+            .foregroundStyle(Theme.ink) // keeps the row from taking the tint
         }
         .buttonStyle(PressableRowStyle())
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
         .contextMenu {
-            Button("Modifica", systemImage: "pencil") { entryBeingEdited = entry }
+            Button("Modifica", systemImage: "pencil") { open(entry) }
             Button("Elimina", systemImage: "trash", role: .destructive) { delete(entry) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Elimina", systemImage: "trash", role: .destructive) { delete(entry) }
-            Button("Modifica", systemImage: "pencil") { entryBeingEdited = entry }
+            Button("Modifica", systemImage: "pencil") { open(entry) }
                 .tint(.gray) // steakTint reads as the same red as Elimina
         }
         .listRowInsets(EdgeInsets(
@@ -337,8 +346,28 @@ private struct DiaryList: View {
         }
     }
 
+    /// Photo entries open their review; the others the plain edit sheet.
+    private func open(_ entry: FoodEntry) {
+        if entry.origin == .photoAI, let analysis = entry.analysis {
+            AnalysisEngine.shared.route = .review(analysis.id)
+        } else {
+            entryBeingEdited = entry
+        }
+    }
+
     private func delete(_ entry: FoodEntry) {
-        guard let context = entry.modelContext else { return }
+        if !FoodEntryDeletion.delete(entry, toast: toast, reduceMotion: reduceMotion) {
+            persistenceFailure = .delete
+        }
+    }
+}
+
+/// The one delete path for a diary entry (diary rows and the dish review): undo toast, engine cancel, photo cleanup.
+@MainActor
+enum FoodEntryDeletion {
+    /// False when the save failed and nothing was deleted.
+    static func delete(_ entry: FoodEntry, toast: ToastCenter, reduceMotion: Bool) -> Bool {
+        guard let context = entry.modelContext else { return true } // already gone
         let snapshot = FoodEntrySnapshot(entry)
         let photoFilename = snapshot.analysis?.photoFilename
         let failed = withAnimation(reduceMotion ? nil : .smooth) {
@@ -351,10 +380,7 @@ private struct DiaryList: View {
                 return true
             }
         }
-        if failed {
-            persistenceFailure = .delete
-            return
-        }
+        if failed { return false }
         if let analysisID = snapshot.analysis?.id {
             AnalysisEngine.shared.cancel(analysisID: analysisID)
             AnalysisNotifications.remove(analysisID: analysisID)
@@ -379,6 +405,7 @@ private struct DiaryList: View {
         }, duration: ToastCenter.undoDuration, onExpire: {
             if let photoFilename { DishPhotoStore.delete(photoFilename) }
         })
+        return true
     }
 }
 
