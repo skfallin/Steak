@@ -85,6 +85,7 @@ private struct DiaryList: View {
 
     @State private var persistenceFailure: PersistenceFailure?
     @State private var entryBeingEdited: FoodEntry?
+    @State private var exportScope: ShareScope?
 
     init(day: Date, onAddTapped: @escaping () -> Void) {
         self.day = day
@@ -155,13 +156,19 @@ private struct DiaryList: View {
             EditFoodEntrySheet(entry: entry)
                 .presentationDetents([.medium, .large])
         }
+        .sheet(item: $exportScope) { scope in
+            ShareExportSheet(summary: ShareSummary(entries: entries, date: day, scope: scope, goal: goal))
+        }
+        #if DEBUG
+        .task(id: entries.count) { ShareExportDump.run(summary) }
+        #endif
         .toolbar {
             if !entries.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Condividi", systemImage: "square.and.arrow.up") {
-                        shareLink("Tutta la giornata", systemImage: "fork.knife", scope: .day)
+                        Button("Tutta la giornata", systemImage: "fork.knife") { exportScope = .day }
                         ForEach(summary.sections, id: \.meal) { section in
-                            shareLink(section.meal.label, systemImage: section.meal.icon, scope: .meal(section.meal))
+                            Button(section.meal.label, systemImage: section.meal.icon) { exportScope = .meal(section.meal) }
                         }
                     }
                 }
@@ -333,18 +340,6 @@ private struct DiaryList: View {
     }
 
     // MARK: - Actions
-
-    /// Builds only the summary: the PNG is rendered when the share sheet asks for it.
-    private func shareLink(_ title: String, systemImage: String, scope: ShareScope) -> some View {
-        let summary = ShareSummary(entries: entries, date: day, scope: scope, goal: goal)
-        // The preview is a cheap 1x render; the payload keeps the full 3x → 2x → 1x quality.
-        return ShareLink(
-            item: ShareCardImage(summary: summary),
-            preview: SharePreview(title, image: ShareCardImage(summary: summary, scales: [1]))
-        ) {
-            Label(title, systemImage: systemImage)
-        }
-    }
 
     /// Photo entries open their review; the others the plain edit sheet.
     private func open(_ entry: FoodEntry) {
