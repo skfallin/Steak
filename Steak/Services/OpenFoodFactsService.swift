@@ -304,9 +304,9 @@ struct OpenFoodFactsService {
 
         let brand: String
         if let s = json["brands"] as? String {
-            brand = boundedString(s, limit: 160)
+            brand = boundedString(brandName(s), limit: 160)
         } else if let arr = json["brands"] as? [Any] {
-            brand = boundedString(arr.compactMap { $0 as? String }.joined(separator: ", "), limit: 160)
+            brand = boundedString(arr.compactMap { ($0 as? String).map(brandName) }.joined(separator: ", "), limit: 160)
         } else {
             brand = ""
         }
@@ -333,6 +333,14 @@ struct OpenFoodFactsService {
             servingSizeLabel: boundedString(json["serving_size"], limit: 80),
             quantityLabel: boundedString(json["quantity"], limit: 40)
         )
+    }
+
+    /// Drops the language tag search results put on brands, e.g. "xx:Veloforte".
+    private static func brandName(_ raw: String) -> String {
+        let chars = Array(raw)
+        guard chars.count > 3, chars[2] == ":",
+              chars[..<2].allSatisfy({ $0.isASCII && $0.isLetter }) else { return raw }
+        return String(chars[3...])
     }
 
     private static func nutritionNumber(_ json: [String: Any], key: String, maximum: Double) -> Double? {

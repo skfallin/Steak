@@ -181,10 +181,12 @@ struct AddView: View {
             && scenePhase == .active
         let showsCamera = cameraStatus == .authorized
 
-        return NavigationStack {
+        // Split in two statements to keep the type checker fast.
+        let screen = NavigationStack {
             ZStack {
                 Group {
-                    if showsCamera {
+                    // Unmounted during search so the bar sits on paper; the scanner restarts on close.
+                    if showsCamera && !isSearchPresented {
                         Color.black.ignoresSafeArea()
                         BarcodeScannerView(
                             isActive: scannerActive,
@@ -234,7 +236,7 @@ struct AddView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbarColorScheme(showsCamera && !isSearchPresented ? .dark : nil, for: .navigationBar)
             .toolbar {
-                if showsCamera && !isSearchPresented {
+                if showsCamera && !isSearchPresented && TorchButton.isAvailable {
                     ToolbarItem(placement: .topBarTrailing) {
                         TorchButton(isScannerActive: scannerActive)
                     }
@@ -252,6 +254,10 @@ struct AddView: View {
         }
         .onChange(of: isSearchPresented) { _, presented in
             if !presented { vm.clearSearch() }
+        }
+        // The field's clear button empties the text; drop the old results with it.
+        .onChange(of: vm.searchText) { _, text in
+            if text.isEmpty { vm.clearSearch() }
         }
         .onAppear(perform: ensureCameraPermission)
         // Picks up a change made in Settings without relaunching.
@@ -271,6 +277,7 @@ struct AddView: View {
                 vm.submitSearch()
             }
         }
+        return screen
         .sheet(item: $vm.selectedProduct) { product in
             PortionPickerSheet(product: product)
                 .presentationDetents([.medium, .large])
@@ -426,7 +433,9 @@ struct AddView: View {
         } else if let term = vm.lastSearchedTerm {
             ContentUnavailableView.search(text: term)
         } else {
-            Text("Inquadra un codice a barre\no scrivi per cercare un alimento.")
+            Text(cameraStatus == .authorized
+                 ? "Inquadra un codice a barre\no scrivi per cercare un alimento."
+                 : "Scrivi per cercare un alimento.")
                 .font(.steak(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
@@ -437,56 +446,62 @@ struct AddView: View {
     // MARK: - Permission states
 
     private var permissionPrompt: some View {
-        Group {
-            VStack(spacing: Layout.xLarge) {
-                Image(systemName: "camera.fill")
-                    .font(.system(size: 40))
-                    .padding(Layout.xxLarge)
-                    .foregroundStyle(Color.steakTint)
-                    .steakPanel(fill: Theme.blush, radius: 24, raised: true)
-                Text("Serve l'accesso alla fotocamera")
-                    .font(.steak(.title3, weight: .semibold))
-                Text("Consenti l'accesso alla fotocamera per leggere i codici a barre.")
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
-                Button("Consenti fotocamera") {
-                    CameraPermission.request { granted in
-                        cameraStatus = granted ? .authorized : .denied
-                    }
+        statusScreen {
+            Image(systemName: "camera.fill")
+                .font(.system(size: 40))
+                .padding(Layout.xxLarge)
+                .foregroundStyle(Color.steakTint)
+                .steakPanel(fill: Theme.blush, radius: 24, raised: true)
+            Text("Serve l'accesso alla fotocamera")
+                .font(.steak(.title3, weight: .semibold))
+            Text("Consenti l'accesso alla fotocamera per leggere i codici a barre.")
+                .font(.steak(.subheadline))
+                .foregroundStyle(Theme.muted)
+            Button("Consenti fotocamera") {
+                CameraPermission.request { granted in
+                    cameraStatus = granted ? .authorized : .denied
+                }
+            }
+            .buttonStyle(SteakButtonStyle())
+            .tint(.steakTint)
+        }
+    }
+
+    private func unavailableView(title: String, message: String, showsSettings: Bool) -> some View {
+        statusScreen {
+            Image(systemName: "video.slash.fill")
+                .font(.system(size: 40))
+                .padding(Layout.xxLarge)
+                .foregroundStyle(Color.steakTint)
+                .steakPanel(fill: Theme.blush, radius: 24, raised: true)
+            Text(title)
+                .font(.steak(.title3, weight: .semibold))
+            Text(message)
+                .font(.steak(.subheadline))
+                .foregroundStyle(Theme.muted)
+            if showsSettings {
+                Button("Apri Impostazioni") {
+                    CameraPermission.openSettings()
                 }
                 .buttonStyle(SteakButtonStyle())
                 .tint(.steakTint)
             }
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func unavailableView(title: String, message: String, showsSettings: Bool) -> some View {
-        Group {
-            VStack(spacing: Layout.xLarge) {
-                Image(systemName: "video.slash.fill")
-                    .font(.system(size: 40))
-                    .padding(Layout.xxLarge)
-                    .foregroundStyle(Color.steakTint)
-                    .steakPanel(fill: Theme.blush, radius: 24, raised: true)
-                Text(title)
-                    .font(.steak(.title3, weight: .semibold))
-                Text(message)
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
+    /// Centered when it fits, scrolls at large text sizes instead of truncating.
+    private func statusScreen<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let content = content()
+        return GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: Layout.xLarge) { content }
                     .multilineTextAlignment(.center)
-                if showsSettings {
-                    Button("Apri Impostazioni") {
-                        CameraPermission.openSettings()
-                    }
-                    .buttonStyle(SteakButtonStyle())
-                    .tint(.steakTint)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func ensureCameraPermission() {
@@ -506,25 +521,31 @@ struct AddView: View {
 struct SearchResultRow: View {
     let product: OFFProduct
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Accessibility sizes stack kcal under the name so nothing truncates.
+        let isStacked = typeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.small))
+            : AnyLayout(HStackLayout(spacing: Layout.medium))
         Button(action: action) {
-            HStack(spacing: Layout.medium) {
+            layout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(product.name)
                         .font(.steak(.body))
-                        .lineLimit(2)
+                        .lineLimit(isStacked ? nil : 2)
                         .multilineTextAlignment(.leading)
                     if !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.steak(.caption))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(isStacked ? nil : 1)
                     }
                 }
-                Spacer()
+                if !isStacked { Spacer() }
                 if let kcal = product.kcalPer100g {
-                    VStack(alignment: .trailing, spacing: 1) {
+                    VStack(alignment: isStacked ? .leading : .trailing, spacing: 1) {
                         Text(kcal.kcalText)
                             .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
                         Text("kcal/100g")
@@ -532,10 +553,13 @@ struct SearchResultRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                if !isStacked {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Layout.medium)
             .padding(.vertical, Layout.medium)
             .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))

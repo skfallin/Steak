@@ -369,6 +369,9 @@ enum CameraPermission {
 // MARK: - Torch button
 
 struct TorchButton: View {
+    /// False on devices without a flash and on the simulator; the button is hidden there.
+    static let isAvailable = AVCaptureDevice.default(for: .video)?.hasTorch == true
+
     let isScannerActive: Bool
     @State private var isOn = false
 
