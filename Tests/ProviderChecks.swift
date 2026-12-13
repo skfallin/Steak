@@ -137,6 +137,8 @@ struct ProviderChecks {
         precondition(settings(.anthropic).issue(hasKey: true) == nil)
         precondition(settings(.openAICompatible, model: "m").issue(hasKey: false) == .missingBaseURL)
         precondition(settings(.openAICompatible, url: "http://example.com/v1", model: "m").issue(hasKey: true) == .insecureRemoteURL)
+        precondition(settings(.openAICompatible, url: "http://134744072:11434/v1", model: "m").issue(hasKey: true) == .insecureRemoteURL)
+        precondition(settings(.openAICompatible, url: "http://[2001:db8::1%25en0]:1234/v1", model: "m").issue(hasKey: true) == .insecureRemoteURL)
         precondition(settings(.openAICompatible, url: "example.com", model: "m").issue(hasKey: true) == .invalidBaseURL)
         precondition(settings(.openAICompatible, url: "ftp://example.com", model: "m").issue(hasKey: true) == .invalidBaseURL)
         precondition(settings(.openAICompatible, url: "http://mac-mini:1234", model: "m").issue(hasKey: false) == nil)
@@ -161,10 +163,10 @@ struct ProviderChecks {
     }
 
     static func checkLocalHost() {
-        for host in ["10.0.0.5", "172.20.1.1", "172.16.0.1", "172.31.255.1", "192.168.1.1", "127.0.0.1", "169.254.1.1", "::1", "fe80::1", "fc00::1", "fd12::1", "nas.local", "NAS.LOCAL", "localhost", "mac-mini"] {
+        for host in ["10.0.0.5", "172.20.1.1", "172.16.0.1", "172.31.255.1", "192.168.1.1", "127.0.0.1", "169.254.1.1", "::1", "fe80::1", "fc00::1", "fd12::1", "nas.local", "NAS.LOCAL", "localhost", "mac-mini", "fe80::1%en0", "[fe80::1]", "[::1]"] {
             precondition(LocalNetworkHost.isLocal(host), host)
         }
-        for host in ["172.32.0.1", "172.15.0.1", "8.8.8.8", "example.com", "api.openai.com", "11.0.0.1", "2001:db8::1", "fec0::1", "10.0.0.256", ""] {
+        for host in ["172.32.0.1", "172.15.0.1", "8.8.8.8", "example.com", "api.openai.com", "11.0.0.1", "2001:db8::1", "fec0::1", "10.0.0.256", "", "134744072", "0x8080808", "0X8080808", "010", "[2001:db8::1]", "2001:db8::1%en0", "not:an:address", "fe80::zz"] {
             precondition(!LocalNetworkHost.isLocal(host), host)
         }
     }
