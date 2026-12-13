@@ -82,7 +82,7 @@ Riferimenti: percorsi relativi a `Steak/`. I numeri di riga sono quelli dell'aud
     - una `Section` per ogni pasto.
   - Stile della lista: `.listStyle(.plain)`, `.scrollContentBackground(.hidden)`, sfondo `Theme.paper`.
   - Si elimina `FoodEntrySwipeRow` (`HomeView.swift` ~316-423).
-  - Azioni di swipe: Elimina (destructive, full-swipe) e Modifica (`.tint(.steakTint)`). Context menu con Modifica ed Elimina.
+  - Azioni di swipe: Elimina (destructive, full-swipe) e Modifica (`.tint(.gray)`: il rosso del tint si confonde con Elimina). Context menu con Modifica ed Elimina.
   - Eliminazione:
     - in `withAnimation`;
     - con `.sensoryFeedback(.warning, …)`;

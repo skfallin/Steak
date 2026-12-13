@@ -6,34 +6,29 @@ struct FoodEntryRow<Badge: View>: View {
     let entry: FoodEntry
     private let badge: Badge
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     init(entry: FoodEntry, @ViewBuilder badge: () -> Badge) {
         self.entry = entry
         self.badge = badge()
     }
 
     var body: some View {
-        HStack(spacing: Layout.medium) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name)
-                    .font(.steak(.body))
-                    .lineLimit(1)
-                if !entry.brand.isEmpty {
-                    Text(entry.brand)
-                        .font(.steak(.caption))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
+        Group {
+            // Accessibility sizes: kcal under the name, so the name keeps the full width.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Layout.small) {
+                    details
+                    calories
                 }
-                Text(entry.portionText)
-                    .font(.steak(.caption).monospacedDigit())
-                    .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Layout.medium) {
+                    details
+                    Spacer()
+                    calories
+                }
             }
-            Spacer()
-            badge
-            Text(entry.calories.kcalText)
-                .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
-            Text("kcal")
-                .font(.steak(.caption2))
-                .foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, Layout.large)
         .padding(.vertical, Layout.medium)
@@ -41,6 +36,34 @@ struct FoodEntryRow<Badge: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.accessibilityDescription)
         .accessibilityHint("Tocca per modificare")
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(entry.name)
+                .font(.steak(.body))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+            if !entry.brand.isEmpty {
+                Text(entry.brand)
+                    .font(.steak(.caption))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+            }
+            Text(entry.portionText)
+                .font(.steak(.caption).monospacedDigit())
+                .foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var calories: some View {
+        HStack(spacing: Layout.medium) {
+            badge
+            Text(entry.calories.kcalText)
+                .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
+            Text("kcal")
+                .font(.steak(.caption2))
+                .foregroundStyle(Theme.muted)
+        }
     }
 }
 

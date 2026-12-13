@@ -41,6 +41,10 @@ struct ProfileView: View {
             }
         }
         .onAppear(perform: refreshEntryCount)
+        // Any save elsewhere (e.g. the undo toast's "Annulla") changes the count.
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in
+            refreshEntryCount()
+        }
     }
 
     private func content(_ profile: UserProfile) -> some View {

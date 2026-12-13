@@ -182,12 +182,16 @@ struct ShareCardImage: Transferable {
     /// Main-actor box: keeps the type Sendable while the card's models are read only on the main actor, where they live.
     @MainActor private final class Source {
         let summary: ShareSummary
+        let scales: [CGFloat]
 
-        init(summary: ShareSummary) { self.summary = summary }
+        init(summary: ShareSummary, scales: [CGFloat]) {
+            self.summary = summary
+            self.scales = scales
+        }
 
         func pngData() throws -> Data {
             // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
-            for scale in [3.0, 2.0, 1.0] {
+            for scale in scales {
                 let renderer = ImageRenderer(content: ShareCard(summary: summary))
                 renderer.scale = scale
                 if let data = renderer.uiImage?.pngData() { return data }
@@ -200,8 +204,9 @@ struct ShareCardImage: Transferable {
 
     private let source: Source
 
-    @MainActor init(summary: ShareSummary) {
-        source = Source(summary: summary)
+    /// `scales` are tried in order; the first that renders wins.
+    @MainActor init(summary: ShareSummary, scales: [CGFloat] = [3, 2, 1]) {
+        source = Source(summary: summary, scales: scales)
     }
 
     static var transferRepresentation: some TransferRepresentation {

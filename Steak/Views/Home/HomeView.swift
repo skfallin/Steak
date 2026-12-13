@@ -77,6 +77,8 @@ private struct DiaryList: View {
     @Environment(ToastCenter.self) private var toast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @ScaledMetric(relativeTo: .headline) private var mealIconWidth: CGFloat = 24
 
     @Query private var entries: [FoodEntry]
     @Query private var profiles: [UserProfile]
@@ -125,14 +127,7 @@ private struct DiaryList: View {
                         row(entry)
                     }
                 } header: {
-                    Label(section.meal.label, systemImage: section.meal.icon)
-                        .font(.steak(.headline))
-                        .foregroundStyle(Color.steakTint)
-                        .textCase(nil)
-                        .listRowInsets(EdgeInsets(
-                            top: Layout.small, leading: Layout.xLarge + Layout.xSmall,
-                            bottom: Layout.xSmall, trailing: Layout.xLarge
-                        ))
+                    mealHeader(section.meal)
                 }
                 .listSectionSeparator(.hidden)
             }
@@ -141,6 +136,8 @@ private struct DiaryList: View {
         .scrollContentBackground(.hidden)
         .background(Theme.paper)
         .contentMargins(.bottom, Layout.xxLarge, for: .scrollContent)
+        // Opaque edge: the collapsed title must not sit on the red ring card.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .alert(
             persistenceFailure?.title ?? "",
             isPresented: Binding(
@@ -278,6 +275,28 @@ private struct DiaryList: View {
         .steakPanel(fill: Theme.blush, radius: 20)
     }
 
+    /// Pinned header: opaque and full width so rows scrolling under it stay hidden.
+    private func mealHeader(_ meal: MealType) -> some View {
+        HStack(spacing: Layout.small) {
+            Image(systemName: meal.icon)
+                .frame(width: mealIconWidth)
+            Text(meal.label)
+                .textCase(nil)
+        }
+        .font(.steak(.headline))
+        .foregroundStyle(Color.steakTint)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Layout.xLarge + Layout.xSmall)
+        .padding(.trailing, Layout.xLarge)
+        .padding(.top, Layout.small)
+        .padding(.bottom, Layout.xSmall)
+        .background(Theme.paper)
+        .listRowInsets(EdgeInsets())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(meal.label)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     // MARK: - Rows
 
     private func row(_ entry: FoodEntry) -> some View {
@@ -293,7 +312,7 @@ private struct DiaryList: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Elimina", systemImage: "trash", role: .destructive) { delete(entry) }
             Button("Modifica", systemImage: "pencil") { entryBeingEdited = entry }
-                .tint(.steakTint)
+                .tint(.gray) // steakTint reads as the same red as Elimina
         }
         .listRowInsets(EdgeInsets(
             top: Layout.xSmall, leading: Layout.xLarge, bottom: Layout.xSmall, trailing: Layout.xLarge
@@ -306,8 +325,12 @@ private struct DiaryList: View {
 
     /// Builds only the summary: the PNG is rendered when the share sheet asks for it.
     private func shareLink(_ title: String, systemImage: String, scope: ShareScope) -> some View {
-        let image = ShareCardImage(summary: ShareSummary(entries: entries, date: day, scope: scope, goal: goal))
-        return ShareLink(item: image, preview: SharePreview(title, image: image)) {
+        let summary = ShareSummary(entries: entries, date: day, scope: scope, goal: goal)
+        // The preview is a cheap 1x render; the payload keeps the full 3x → 2x → 1x quality.
+        return ShareLink(
+            item: ShareCardImage(summary: summary),
+            preview: SharePreview(title, image: ShareCardImage(summary: summary, scales: [1]))
+        ) {
             Label(title, systemImage: systemImage)
         }
     }
@@ -330,7 +353,8 @@ private struct DiaryList: View {
             return
         }
         // The overlay plays the warning haptic: no sensoryFeedback here.
-        toast.show("Eliminato", style: .warning) {
+        // VoiceOver users need time to reach "Annulla".
+        toast.show("Eliminato", style: .warning, undo: {
             withAnimation(reduceMotion ? nil : .smooth) {
                 context.insert(snapshot.makeEntry())
                 do {
@@ -340,7 +364,7 @@ private struct DiaryList: View {
                     persistenceFailure = .restore
                 }
             }
-        }
+        }, duration: voiceOverEnabled ? .seconds(10) : .seconds(4.5))
     }
 }
 
