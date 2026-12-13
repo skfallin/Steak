@@ -6,16 +6,27 @@ struct PortionPickerSheet: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toast
+
+    private let initialGrams: Double?
+    private let initialMeal: MealType
 
     @State private var portion: FoodPortion
-    @State private var mealType: MealType = MealType.suggested()
+    @State private var mealType: MealType
     @State private var saveError: String?
     @FocusState private var isAmountFocused: Bool
 
     init(product: OFFProduct) {
         self.product = product
-        _portion = State(initialValue: FoodPortion(servingGrams: product.servingQuantityGrams))
+        let portion = FoodPortion(servingGrams: product.servingQuantityGrams)
+        let meal = MealType.suggested()
+        initialGrams = portion.grams
+        initialMeal = meal
+        _portion = State(initialValue: portion)
+        _mealType = State(initialValue: meal)
     }
+
+    private var isDirty: Bool { grams != initialGrams || mealType != initialMeal }
 
     private var grams: Double? { portion.grams }
 
@@ -104,8 +115,8 @@ struct PortionPickerSheet: View {
             .navigationTitle("Aggiungi alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Annulla") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    CancelButton(isDirty: isDirty) { dismiss() }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -121,6 +132,7 @@ struct PortionPickerSheet: View {
         } message: {
             Text(saveError ?? "Controlla porzione e valori nutrizionali, poi riprova.")
         }
+        .interactiveDismissDisabled(isDirty)
     }
 
     private var header: some View {
@@ -179,6 +191,7 @@ struct PortionPickerSheet: View {
         modelContext.insert(entry)
         do {
             try modelContext.save()
+            toast.showAdded(entry)
             dismiss()
         } catch {
             modelContext.rollback()

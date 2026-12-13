@@ -152,6 +152,7 @@ private struct DiaryList: View {
         }
         .sheet(item: $entryBeingEdited) { entry in
             EditFoodEntrySheet(entry: entry)
+                .presentationDetents([.medium, .large])
         }
         .toolbar {
             if !entries.isEmpty {

@@ -15,6 +15,7 @@ struct EditFoodEntrySheet: View {
 
     @State private var mealType: MealType
     @State private var gramsText: String
+    @State private var day: Date
     @State private var saveError: String?
     @FocusState private var isGramsFocused: Bool
 
@@ -27,6 +28,7 @@ struct EditFoodEntrySheet: View {
         originalFat = entry.fat
         _mealType = State(initialValue: entry.mealType)
         _gramsText = State(initialValue: entry.grams.inputText)
+        _day = State(initialValue: entry.day)
     }
 
     private var hasValidNutritionBaseline: Bool {
@@ -78,11 +80,17 @@ struct EditFoodEntrySheet: View {
         scaledNutrition ?? (originalCalories, originalProtein, originalCarbs, originalFat)
     }
 
+    private var dayChanged: Bool { !Calendar.current.isDate(day, inSameDayAs: entry.day) }
+
+    private var isDirty: Bool {
+        mealType != entry.mealType || dayChanged || (canEditGrams && grams != originalGrams)
+    }
+
     private var canSave: Bool {
-        let mealChanged = mealType != entry.mealType
-        guard canEditGrams else { return mealChanged }
+        let mealOrDayChanged = mealType != entry.mealType || dayChanged
+        guard canEditGrams else { return mealOrDayChanged }
         guard let grams, NutritionSafety.isValidServingGrams(grams) else { return false }
-        guard grams != originalGrams else { return mealChanged }
+        guard grams != originalGrams else { return mealOrDayChanged }
         return scaledNutrition != nil
     }
 
@@ -90,24 +98,27 @@ struct EditFoodEntrySheet: View {
         NavigationStack {
             Form {
                 Group {
-                Section("Alimento") {
-                    Text(entry.name)
-                    if !entry.brand.isEmpty {
-                        Text(entry.brand)
-                            .foregroundStyle(.secondary)
+                    Section("Alimento") {
+                        Text(entry.name)
+                        if !entry.brand.isEmpty {
+                            Text(entry.brand)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Section("Quantità") {
+                        if canEditGrams {
+                            NumericField("Grammi", text: $gramsText, suffix: "g", spokenUnit: "grammi")
+                                .focused($isGramsFocused)
+                        } else {
+                            Text(gramsUnavailableMessage)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
+                .listRowBackground(Theme.surface)
 
-                Section("Quantità") {
-                    if canEditGrams {
-                        NumericField("Grammi", text: $gramsText, suffix: "g", spokenUnit: "grammi")
-                            .focused($isGramsFocused)
-                    } else {
-                        Text(gramsUnavailableMessage)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
+                // Outside the surface groups: their row background would cover the clear one.
                 Section {
                     NutritionPreview(
                         calories: preview.calories,
@@ -119,21 +130,29 @@ struct EditFoodEntrySheet: View {
                     .listRowInsets(EdgeInsets())
                 }
 
-                Section("Pasto") {
-                    MealPicker(selection: $mealType)
-                }
+                Group {
+                    Section("Pasto") {
+                        MealPicker(selection: $mealType)
+                    }
+
+                    Section {
+                        DatePicker("Giorno", selection: $day, in: ...Date.now, displayedComponents: .date)
+                            .datePickerStyle(.compact)
+                            .environment(\.locale, Locale(identifier: "it_IT"))
+                    }
                 }
                 .listRowBackground(Theme.surface)
             }
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
+            .onAppear { if canEditGrams { isGramsFocused = true } }
             .navigationTitle("Modifica alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Annulla") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    CancelButton(isDirty: isDirty) { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Salva") { save() }
                         .font(.steak(.body, weight: .semibold))
                         .disabled(!canSave)
@@ -152,6 +171,7 @@ struct EditFoodEntrySheet: View {
         } message: {
             Text(saveError ?? "Controlla pasto e grammi, poi riprova.")
         }
+        .interactiveDismissDisabled(isDirty)
     }
 
     private func save() {
@@ -174,9 +194,12 @@ struct EditFoodEntrySheet: View {
             }
         }
 
-        guard mealChanged || gramsChanged else { return }
+        guard mealChanged || dayChanged || gramsChanged else { return }
 
         entry.mealType = mealType
+        if dayChanged {
+            entry.day = Calendar.current.startOfDay(for: day)
+        }
         if gramsChanged, let updatedNutrition, let grams {
             entry.grams = grams
             entry.calories = updatedNutrition.calories

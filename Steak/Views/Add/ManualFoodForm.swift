@@ -4,6 +4,7 @@ import SwiftData
 struct ManualFoodForm: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toast
 
     @State private var name = ""
     @State private var brand = ""
@@ -16,6 +17,8 @@ struct ManualFoodForm: View {
     @State private var saveError: String?
     @FocusState private var focus: Field?
     private let barcode: String?
+    private let prefillName: String
+    private let prefillBrand: String
 
     private enum Field: CaseIterable {
         case name, brand, grams, calories, protein, carbs, fat
@@ -23,9 +26,17 @@ struct ManualFoodForm: View {
 
     /// `prefill` carries what a scan already knows: barcode and, when available, name and brand.
     init(prefill: OFFProduct? = nil) {
-        _name = State(initialValue: prefill?.name ?? "")
-        _brand = State(initialValue: prefill?.brand ?? "")
+        prefillName = prefill?.name ?? ""
+        prefillBrand = prefill?.brand ?? ""
+        _name = State(initialValue: prefillName)
+        _brand = State(initialValue: prefillBrand)
         barcode = prefill.flatMap { $0.barcode.isEmpty ? nil : $0.barcode }
+    }
+
+    /// Typed by the user: what a scan prefilled does not count.
+    private var isDirty: Bool {
+        name != prefillName || brand != prefillBrand
+            || ![amountText, kcalText, proteinText, carbsText, fatText].allSatisfy(\.isEmpty)
     }
 
     private var draft: ManualDraft? {
@@ -89,13 +100,14 @@ struct ManualFoodForm: View {
             .onSubmit(focusNext)
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
+            .onAppear { focus = .name }
             .navigationTitle("Nuovo alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Annulla") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    CancelButton(isDirty: isDirty) { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Aggiungi") { addEntry() }
                         .font(.steak(.body, weight: .semibold))
                         .disabled(draft == nil)
@@ -114,6 +126,7 @@ struct ManualFoodForm: View {
         } message: {
             Text(saveError ?? "Controlla quantità e valori nutrizionali, poi riprova.")
         }
+        .interactiveDismissDisabled(isDirty)
     }
 
     /// Return moves to the next field; the last one closes the keyboard.
@@ -154,6 +167,7 @@ struct ManualFoodForm: View {
         modelContext.insert(entry)
         do {
             try modelContext.save()
+            toast.showAdded(entry)
             dismiss()
         } catch {
             modelContext.rollback()
