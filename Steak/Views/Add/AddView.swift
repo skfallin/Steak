@@ -25,6 +25,7 @@ final class AddViewModel {
     private(set) var scanFoundCount = 0
 
     private var searchTask: Task<Void, Never>?
+    private var rateLimitTask: Task<Void, Never>?
     private var lookupTask: Task<Void, Never>?
     /// Tells a late rate-limit callback apart from the current search.
     private var searchID = 0
@@ -59,6 +60,7 @@ final class AddViewModel {
         lastSearchedTerm = nil
         searchID += 1
         searchTask?.cancel()
+        rateLimitTask?.cancel()
     }
 
     /// `fallback` is the same product as already logged on this device, if any.
@@ -94,7 +96,8 @@ final class AddViewModel {
         do {
             let products = try await service.search(term) { [weak self] seconds in
                 Task { @MainActor in
-                    await self?.showRateLimitWait(seconds, id: id)
+                    self?.rateLimitTask?.cancel()
+                    self?.rateLimitTask = Task { [weak self] in await self?.showRateLimitWait(seconds, id: id) }
                 }
             }
             guard !Task.isCancelled else { return }
@@ -116,8 +119,8 @@ final class AddViewModel {
         guard id == searchID else { return }
         isWaitingForRateLimit = true
         try? await Task.sleep(for: .seconds(seconds))
-        // The wait is over and the request starts.
-        if id == searchID { isWaitingForRateLimit = false }
+        // The wait is over and the request starts; a cancelled wait was replaced or cleared.
+        if !Task.isCancelled, id == searchID { isWaitingForRateLimit = false }
     }
 
     private func lookup(_ barcode: String, fallback: OFFProduct?) async {
@@ -260,7 +263,7 @@ struct AddView: View {
             .onSubmit(of: .search) { vm.submitSearch() }
         }
         .onChange(of: isSearchPresented) { _, presented in
-            if !presented { vm.clearSearch() }
+            if presented { vm.cancelLookup() } else { vm.clearSearch() }
         }
         // The field's clear button empties the text; drop the old results with it.
         .onChange(of: vm.searchText) { _, text in

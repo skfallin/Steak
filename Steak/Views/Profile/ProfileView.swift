@@ -317,14 +317,14 @@ struct ProfileView: View {
     private func wipeEntries() {
         dismissPendingUndo()
         saveChangesOrRollback {
-            try modelContext.delete(model: FoodEntry.self)
+            for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
         }
     }
 
     private func resetAll() {
         dismissPendingUndo()
         saveChangesOrRollback {
-            try modelContext.delete(model: FoodEntry.self)
+            for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
             for p in profiles {
                 modelContext.delete(p)
             }

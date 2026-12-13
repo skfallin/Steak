@@ -44,6 +44,7 @@ struct HomeView: View {
         // Midnight in the foreground: whoever was on "today" moves to the new today.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
             selectedDay = DayNavigation.dayAfterBecomingActive(selected: selectedDay, lastActive: .now.addingTimeInterval(-60))
+            lastActive = .now
         }
     }
 
@@ -77,7 +78,6 @@ private struct DiaryList: View {
     @Environment(ToastCenter.self) private var toast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @ScaledMetric(relativeTo: .headline) private var mealIconWidth: CGFloat = 24
 
     @Query private var entries: [FoodEntry]
@@ -363,10 +363,10 @@ private struct DiaryList: View {
                     try context.save()
                 } catch {
                     context.rollback()
-                    persistenceFailure = .restore
+                    toast.show("Ripristino non riuscito", style: .warning)
                 }
             }
-        }, duration: voiceOverEnabled ? .seconds(10) : .seconds(4.5))
+        }, duration: ToastCenter.undoDuration)
     }
 }
 
@@ -376,8 +376,5 @@ private struct PersistenceFailure {
 
     static let delete = PersistenceFailure(
         title: "Eliminazione non riuscita", message: "L'alimento non è stato eliminato. Riprova."
-    )
-    static let restore = PersistenceFailure(
-        title: "Ripristino non riuscito", message: "L'alimento non è stato ripristinato. Riprova."
     )
 }

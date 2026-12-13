@@ -19,6 +19,7 @@ struct OnboardingView: View {
     @State private var activity: ActivityLevel = .moderate
     @State private var goal: Goal = .maintain
     @State private var persistenceError: String?
+    @State private var isFinishing = false
     @FocusState private var focus: Field?
 
     private enum Field {
@@ -429,6 +430,8 @@ struct OnboardingView: View {
     }
 
     private func finish() {
+        guard !isFinishing else { return }
+        isFinishing = true
         let profile = previewProfile
         profile.name = name.trimmingCharacters(in: .whitespacesAndNewlines) // empty is fine: the Profile shows its fallback
         profile.units = .metric
@@ -438,6 +441,7 @@ struct OnboardingView: View {
             try modelContext.save()
         } catch {
             modelContext.rollback()
+            isFinishing = false
             persistenceError = "Il profilo non è stato salvato. Riprova."
         }
     }

@@ -75,6 +75,8 @@ struct FoodPortionChecks {
         let tagged = OpenFoodFactsService.parse(["product_name": "Bar", "brands": ["xx:Veloforte", "Ferrero"]], barcode: "")
         precondition(tagged?.brand == "Veloforte, Ferrero")
         precondition(OpenFoodFactsService.parse(["product_name": "Bar", "brands": "xx:Veloforte"], barcode: "")?.brand == "Veloforte")
+        precondition(OpenFoodFactsService.parse(["product_name": "Bar", "brands": "xx:Veloforte, yy:Altro"], barcode: "")?.brand == "Veloforte, Altro")
+        precondition(OpenFoodFactsService.parse(["product_name": "Bar", "brands": " xx:Foo"], barcode: "")?.brand == "Foo")
 
         print("Food portion checks passed: servings, nutrition, decimals, unit conversion, invalid input and limits.")
     }
