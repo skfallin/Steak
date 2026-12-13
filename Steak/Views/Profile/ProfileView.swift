@@ -316,19 +316,19 @@ struct ProfileView: View {
 
     private func wipeEntries() {
         dismissPendingUndo()
-        saveChangesOrRollback {
+        if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
-        }
+        }) { DishPhotoStore.deleteAll() }
     }
 
     private func resetAll() {
         dismissPendingUndo()
-        saveChangesOrRollback {
+        if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
             for p in profiles {
                 modelContext.delete(p)
             }
-        }
+        }) { DishPhotoStore.deleteAll() }
     }
 
     /// A pending "Annulla" must not bring back an entry the user just wiped.
@@ -336,15 +336,18 @@ struct ProfileView: View {
         if let id = toast.current?.id { toast.dismiss(id: id) }
     }
 
-    private func saveChangesOrRollback(_ changes: () throws -> Void) {
+    /// Returns whether the changes were saved.
+    private func saveChangesOrRollback(_ changes: () throws -> Void) -> Bool {
+        defer { refreshEntryCount() }
         do {
             try changes()
             try modelContext.save()
+            return true
         } catch {
             modelContext.rollback()
             persistenceError = "I dati non sono stati modificati. Riprova."
+            return false
         }
-        refreshEntryCount()
     }
 
     private func refreshEntryCount() {

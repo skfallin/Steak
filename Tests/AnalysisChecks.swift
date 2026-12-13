@@ -68,7 +68,21 @@ struct AnalysisChecks {
         checkPayload()
         checkRevisionMerge()
         checkStateMachine()
-        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge, state machine.")
+        checkPhotoDate()
+        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge, state machine, photo date.")
+    }
+
+    static func checkPhotoDate() {
+        let utc = ISO8601DateFormatter().date(from: "2026-12-13T12:05:00Z")
+        precondition(PhotoDate.parse(exifDateTimeOriginal: "2026:12:13 13:05:00", offset: "+01:00") == utc)
+        precondition(PhotoDate.parse(exifDateTimeOriginal: "2026:12:13 07:05:00", offset: "-05:00") == utc)
+        let local = PhotoDate.parse(exifDateTimeOriginal: "2026:12:13 13:05:00", offset: nil)
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+        let c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: local!)
+        precondition(c.year == 2026 && c.month == 12 && c.day == 13 && c.hour == 13 && c.minute == 5, "senza offset: fuso corrente")
+        for bad in ["", "garbage", "2026-12-13 13:05:00", "2026:13:45 99:99:99"] {
+            precondition(PhotoDate.parse(exifDateTimeOriginal: bad, offset: "+01:00") == nil, bad)
+        }
     }
 
     /// Valid payload as a dictionary; each check mutates one field and re-encodes.

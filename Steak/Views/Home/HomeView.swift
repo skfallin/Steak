@@ -340,6 +340,7 @@ private struct DiaryList: View {
     private func delete(_ entry: FoodEntry) {
         guard let context = entry.modelContext else { return }
         let snapshot = FoodEntrySnapshot(entry)
+        let photoFilename = snapshot.analysis?.photoFilename
         let failed = withAnimation(reduceMotion ? nil : .smooth) {
             context.delete(entry)
             do {
@@ -354,19 +355,27 @@ private struct DiaryList: View {
             persistenceFailure = .delete
             return
         }
+        // AnalysisEngine.shared.cancel(analysisID: snapshot.analysis?.id) // Task 7
         // The overlay plays the warning haptic: no sensoryFeedback here.
         // VoiceOver users need time to reach "Annulla".
+        // The photo outlives the entry until the undo window closes: the snapshot points at the same file.
         toast.show("Eliminato", style: .warning, undo: {
             withAnimation(reduceMotion ? nil : .smooth) {
-                context.insert(snapshot.makeEntry())
+                let restored = snapshot.makeEntry()
+                if let analysis = restored.analysis, analysis.status == .analyzing { analysis.status = .queued }
+                context.insert(restored)
                 do {
                     try context.save()
+                    // if restored.analysis?.status == .queued { AnalysisEngine.shared.pump() } // Task 7
                 } catch {
                     context.rollback()
+                    if let photoFilename { DishPhotoStore.delete(photoFilename) } // the entry is gone for good
                     toast.show("Ripristino non riuscito", style: .warning)
                 }
             }
-        }, duration: ToastCenter.undoDuration)
+        }, duration: ToastCenter.undoDuration, onExpire: {
+            if let photoFilename { DishPhotoStore.delete(photoFilename) }
+        })
     }
 }
 
