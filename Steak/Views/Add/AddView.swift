@@ -463,7 +463,7 @@ struct AddView: View {
             Text("Consenti l'accesso alla fotocamera per leggere i codici a barre.")
                 .font(.steak(.subheadline))
                 .foregroundStyle(Theme.muted)
-            Button("Consenti fotocamera") {
+            Button("Consenti l'accesso") {
                 CameraPermission.request { granted in
                     cameraStatus = granted ? .authorized : .denied
                 }

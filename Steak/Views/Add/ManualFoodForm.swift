@@ -75,7 +75,7 @@ struct ManualFoodForm: View {
                 }
 
                 Section("Quantità") {
-                    NumericField("Grammi mangiati", text: $amountText, suffix: "g", spokenUnit: "grammi", prompt: "Facoltativo")
+                    NumericField("Grammi", text: $amountText, suffix: "g", spokenUnit: "grammi", prompt: "Facoltativo")
                         .focused($focus, equals: .grams)
                 }
 

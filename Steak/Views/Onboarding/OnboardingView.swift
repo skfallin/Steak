@@ -124,16 +124,27 @@ struct OnboardingView: View {
     private var aboutStep: some View {
         StepContainer(title: "Su di te", subtitle: "Servono a calcolare il tuo fabbisogno calorico.") {
             VStack(spacing: Layout.large) {
-                TextField("Nome", text: $name, prompt: Text("Nome (facoltativo)"))
-                    .textContentType(.givenName)
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.next)
-                    .onSubmit { focus = .weight }
-                    .focused($focus, equals: .name)
-                    .formRow()
-                    .contentShape(.rect)
-                    .onTapGesture { focus = .name }
-                    .steakPanel(radius: Layout.smallCornerRadius)
+                // Built like Peso and Altezza, so "facoltativo" stays visible while typing.
+                LabeledContent {
+                    TextField("Nome", text: $name, prompt: Text(""))
+                        .textContentType(.givenName)
+                        .textInputAutocapitalization(.words)
+                        .multilineTextAlignment(.trailing)
+                        .submitLabel(.next)
+                        .onSubmit { focus = .weight }
+                        .focused($focus, equals: .name)
+                        .accessibilityLabel("Nome (facoltativo)")
+                } label: {
+                    Text("Nome (facoltativo)")
+                        .font(.steak(.body))
+                        .layoutPriority(1) // the label stays on one line, the field takes what is left
+                        .accessibilityHidden(true)
+                }
+                .labeledContentStyle(.stackedAtAccessibilitySizes)
+                .formRow()
+                .contentShape(.rect)
+                .onTapGesture { focus = .name }
+                .steakPanel(radius: Layout.smallCornerRadius)
 
                 optionStack {
                     ForEach(Sex.allCases) { option in

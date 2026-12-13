@@ -116,7 +116,7 @@ struct PortionPickerSheet: View {
                     .background(Theme.paper)
             }
             .background(Theme.paper)
-            .navigationTitle("Aggiungi alimento")
+            .navigationTitle("Aggiungi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

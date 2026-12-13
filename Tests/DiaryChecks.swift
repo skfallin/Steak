@@ -25,8 +25,8 @@ struct DiaryChecks {
         let copy = FoodEntrySnapshot(original).makeEntry()
         precondition(copy.id == original.id && copy.day == original.day && copy.createdAt == original.createdAt)
         precondition(copy.mealTypeRaw == "brunch" && copy.barcode == "123" && copy.calories == 130 && copy.fat == 3)
-        precondition(original.accessibilityDescription == "Yogurt greco, Chobani, 100 g, 130 chilocalorie")
-        precondition(FoodEntry(name: "Mela", calories: 52, protein: 0, carbs: 14, fat: 0, grams: 150, mealType: .snack).accessibilityDescription == "Mela, 150 g, 52 chilocalorie")
+        precondition(original.accessibilityDescription == "Yogurt greco, Chobani, 100 grammi, 130 chilocalorie")
+        precondition(FoodEntry(name: "Mela", calories: 52, protein: 0, carbs: 14, fat: 0, grams: 150, mealType: .snack).accessibilityDescription == "Mela, 150 grammi, 52 chilocalorie")
 
         precondition(Units.parseDecimal("0,5") == 0.5 && Units.parseDecimal(" 12 \n") == 12)
         for bad in ["", "abc", "inf", "NaN", "1e309"] { precondition(Units.parseDecimal(bad) == nil, bad) }

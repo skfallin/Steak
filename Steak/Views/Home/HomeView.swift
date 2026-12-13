@@ -250,7 +250,7 @@ private struct DiaryList: View {
     private var emptyState: some View {
         VStack(spacing: Layout.medium) {
             SteakIllustration().frame(width: 96)
-            Text(isToday ? "Oggi non hai registrato niente" : "Nessun alimento registrato in questo giorno.")
+            Text(isToday ? "Oggi non hai registrato niente" : "Nessun alimento registrato")
                 .font(.steak(.title3, weight: .semibold))
                 .multilineTextAlignment(.center)
             // Adds always go to today: on another day the prompt and button would mislead.

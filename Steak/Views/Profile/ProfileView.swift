@@ -104,7 +104,7 @@ struct ProfileView: View {
     private func profileSection(_ profile: UserProfile) -> some View {
         Section("Profilo") {
             LabeledContent("Nome") {
-                TextField("Nome", text: persistedBinding(profile, keyPath: \.name))
+                TextField("Nome", text: persistedBinding(profile, keyPath: \.name), prompt: Text("Facoltativo"))
                     .multilineTextAlignment(.trailing)
                     .focused($focusedField, equals: .name)
             }

@@ -12,7 +12,7 @@ extension ToastCenter {
                 try context.save()
             } catch {
                 context.rollback()
-                self?.show("L'alimento non è stato eliminato. Riprova.", style: .warning)
+                self?.show("Eliminazione non riuscita", style: .warning)
             }
         }, duration: UIAccessibility.isVoiceOverRunning ? .seconds(10) : .seconds(4.5))
     }

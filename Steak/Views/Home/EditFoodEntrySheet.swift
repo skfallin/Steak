@@ -148,7 +148,7 @@ struct EditFoodEntrySheet: View {
             .scrollDismissesKeyboard(.immediately)
             .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
             .onAppear { if canEditGrams { isGramsFocused = true } }
-            .navigationTitle("Modifica alimento")
+            .navigationTitle("Modifica")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

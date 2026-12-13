@@ -35,7 +35,7 @@ struct FoodEntryRow<Badge: View>: View {
         .steakPanel(radius: 16)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.accessibilityDescription)
-        .accessibilityHint("Tocca per modificare")
+        .accessibilityHint("Modifica l'alimento")
     }
 
     private var details: some View {
