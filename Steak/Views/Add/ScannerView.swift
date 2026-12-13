@@ -24,7 +24,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             recognizesMultipleItems: false,
             isHighFrameRateTrackingEnabled: false,
             isPinchToZoomEnabled: true,
-            isGuidanceEnabled: true,
+            // Our own label carries the guidance, lookup and error states.
+            isGuidanceEnabled: false,
             isHighlightingEnabled: false
         )
         controller.delegate = context.coordinator

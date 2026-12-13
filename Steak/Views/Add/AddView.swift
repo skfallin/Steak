@@ -209,8 +209,18 @@ struct AddView: View {
                             // Covered by the results; kept out of the tree so VoiceOver skips it.
                         } else if cameraStatus == .notDetermined {
                             permissionPrompt
+                        } else if cameraStatus == .restricted {
+                            unavailableView(
+                                title: "Fotocamera bloccata",
+                                message: "Le restrizioni di questo iPhone non permettono di usare la fotocamera.",
+                                showsSettings: false
+                            )
                         } else {
-                            deniedView
+                            unavailableView(
+                                title: "Fotocamera non disponibile",
+                                message: "Steak usa la fotocamera per leggere i codici a barre.\nAttivala in Impostazioni per continuare.",
+                                showsSettings: true
+                            )
                         }
                     }
                 }
@@ -244,10 +254,14 @@ struct AddView: View {
             if !presented { vm.clearSearch() }
         }
         .onAppear(perform: ensureCameraPermission)
+        // Picks up a change made in Settings without relaunching.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { cameraStatus = CameraPermission.status }
+        }
         // Tab views stay alive off screen; the camera should not.
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
-        .sensoryFeedback(.impact, trigger: vm.isLookingUpBarcode) { _, isLookingUp in isLookingUp }
+        .sensoryFeedback(.success, trigger: vm.scanFoundCount)
         .task {
             let args = ProcessInfo.processInfo.arguments
             if let arg = args.first(where: { $0.hasPrefix("-uitest-search=") }) {
@@ -448,7 +462,7 @@ struct AddView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var deniedView: some View {
+    private func unavailableView(title: String, message: String, showsSettings: Bool) -> some View {
         Group {
             VStack(spacing: Layout.xLarge) {
                 Image(systemName: "video.slash.fill")
@@ -456,17 +470,19 @@ struct AddView: View {
                     .padding(Layout.xxLarge)
                     .foregroundStyle(Color.steakTint)
                     .steakPanel(fill: Theme.blush, radius: 24, raised: true)
-                Text("Fotocamera non disponibile")
+                Text(title)
                     .font(.steak(.title3, weight: .semibold))
-                Text("Steak usa la fotocamera per leggere i codici a barre.\nAttivala in Impostazioni per continuare.")
+                Text(message)
                     .font(.steak(.subheadline))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
-                Button("Apri Impostazioni") {
-                    CameraPermission.openSettings()
+                if showsSettings {
+                    Button("Apri Impostazioni") {
+                        CameraPermission.openSettings()
+                    }
+                    .buttonStyle(SteakButtonStyle())
+                    .tint(.steakTint)
                 }
-                .buttonStyle(SteakButtonStyle())
-                .tint(.steakTint)
             }
         }
         .padding(.horizontal, 24)
@@ -479,10 +495,8 @@ struct AddView: View {
             CameraPermission.request { granted in
                 cameraStatus = granted ? .authorized : .denied
             }
-        case .authorized:
-            cameraStatus = .authorized
-        default:
-            cameraStatus = .denied
+        case let status:
+            cameraStatus = status
         }
     }
 }
