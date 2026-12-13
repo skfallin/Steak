@@ -31,13 +31,20 @@ struct ShareCard: View {
         .dynamicTypeSize(.large) // fixed-width image: don't inherit the device's accessibility text size
     }
 
+    /// Same Italian style as `DayNavigation.subtitle`, year added when it isn't the current one.
+    private var dateText: String {
+        let style = Date.FormatStyle(locale: Locale(identifier: "it_IT")).weekday(.wide).day().month(.wide)
+        let sameYear = Calendar.current.isDate(summary.date, equalTo: .now, toGranularity: .year)
+        return summary.date.formatted(sameYear ? style : style.year())
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("steak.")
                 .font(.steakNumber(.largeTitle))
                 .foregroundStyle(Color.steakTint)
             Spacer()
-            Text(summary.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            Text(dateText)
                 .font(.steak(.subheadline))
                 .foregroundStyle(Theme.muted)
         }

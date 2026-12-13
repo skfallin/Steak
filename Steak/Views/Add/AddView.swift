@@ -79,6 +79,7 @@ final class AddViewModel {
     }
 
     func addManually(_ prefill: OFFProduct?) {
+        cancelLookup()
         manualPrefill = prefill
         showManualForm = true
     }
@@ -276,8 +277,12 @@ struct AddView: View {
         }
         // Tab views stay alive off screen; the camera should not.
         .onAppear { isVisible = true }
-        .onDisappear { isVisible = false }
+        .onDisappear {
+            isVisible = false
+            vm.cancelLookup()
+        }
         .sensoryFeedback(.success, trigger: vm.scanFoundCount)
+        #if DEBUG
         .task {
             let args = ProcessInfo.processInfo.arguments
             if let arg = args.first(where: { $0.hasPrefix("-uitest-search=") }) {
@@ -287,6 +292,7 @@ struct AddView: View {
                 vm.submitSearch()
             }
         }
+        #endif
         return screen
         .sheet(item: $vm.selectedProduct) { product in
             // Search stays open under the sheet: cancelling returns to the same results, adding closes it.

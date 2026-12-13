@@ -46,12 +46,15 @@ struct RootView: View {
             } else {
                 OnboardingView()
                     .transition(.opacity)
+                #if DEBUG
                     .onAppear { seedUITestDataIfRequested() }
+                #endif
             }
         }
         .animation(.smooth, value: profile?.hasCompletedOnboarding)
     }
 
+    #if DEBUG
     /// DEBUG-only: `-uitest-seed` skips onboarding with sample data.
     private func seedUITestDataIfRequested() {
         guard !didSeed,
@@ -89,6 +92,7 @@ struct RootView: View {
             assertionFailure("Failed to seed UI test data: \(error.localizedDescription)")
         }
     }
+    #endif
 }
 
 enum AppTab: Hashable {
@@ -101,9 +105,11 @@ struct MainTabView: View {
     @State private var toasts = ToastCenter()
 
     private static func initialTab() -> AppTab {
+        #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-uitest-tab-add") { return .add }
         if args.contains("-uitest-tab-profile") { return .profile }
+        #endif
         return .home
     }
 

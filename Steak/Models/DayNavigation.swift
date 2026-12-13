@@ -4,7 +4,7 @@ enum DayNavigation {
     /// From the start of `day` to the start of the next day (DST-safe, unlike adding 86 400 s).
     static func range(of day: Date, calendar: Calendar = .current) -> Range<Date> {
         let start = calendar.startOfDay(for: day)
-        return start..<calendar.date(byAdding: .day, value: 1, to: start)!
+        return start..<(calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400))
     }
 
     /// "Oggi, 13 dicembre" · "Ieri" · "Sabato 12 dicembre" (year appended when it differs from `now`'s).

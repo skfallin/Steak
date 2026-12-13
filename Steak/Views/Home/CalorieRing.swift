@@ -42,7 +42,8 @@ struct CalorieRing: View {
     }
 
     private var accessibilityValue: String {
-        let percent = goal.isFinite && goal > 0 && consumed.isFinite ? Int((consumed / goal * 100).rounded()) : 0
+        let ratio = (consumed / goal * 100).rounded()
+        let percent = goal > 0 && ratio.isFinite ? Int(min(max(ratio, 0), 999_999)) : 0
         let state = isOver ? "chilocalorie in più" : "chilocalorie rimaste"
         return "\(displayedAmount.kcalText) \(state), obiettivo \(goal.kcalText) chilocalorie, \(percent) per cento"
     }
