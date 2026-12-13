@@ -175,6 +175,8 @@ struct AddView: View {
 
     @State private var vm = AddViewModel()
     @State private var isCameraPresented = false
+    /// Held from the shutter until the camera cover finishes dismissing.
+    @State private var capturedPhoto: (image: UIImage, date: Date)?
     @State private var isLibraryPresented = false
     @State private var libraryItems: [PhotosPickerItem] = []
     @State private var isPreparingPhotos = false
@@ -199,6 +201,7 @@ struct AddView: View {
             && vm.lookupFailed == nil
             && !vm.showManualForm
             && !isCameraPresented // the system camera needs the hardware
+            && capturedPhoto == nil
             && !isLibraryPresented
             && !isPreparingPhotos
             && photoBatch == nil
@@ -328,10 +331,15 @@ struct AddView: View {
             ManualFoodForm(prefill: vm.manualPrefill)
                 .presentationDetents([.large])
         }
-        .fullScreenCover(isPresented: $isCameraPresented) {
+        // The context sheet opens once the cover is gone: presented during its dismissal it can be dropped.
+        .fullScreenCover(isPresented: $isCameraPresented, onDismiss: {
+            guard let shot = capturedPhoto else { return }
+            capturedPhoto = nil
+            Task { await importCameraPhoto(shot.image, date: shot.date) }
+        }) {
             SystemCameraPicker { image in
+                capturedPhoto = image.map { ($0, Date()) }
                 isCameraPresented = false
-                if let image { preparePhotos([(image, Date())]) }
             }
             .ignoresSafeArea()
         }
@@ -474,38 +482,61 @@ struct AddView: View {
         }
     }
 
+    /// One photo at a time, off the main actor, keeping only the small JPEG:
+    /// ten full-size decodes held together could exhaust memory and freeze the spinner.
     private func loadLibraryPhotos(_ items: [PhotosPickerItem]) async {
         isPreparingPhotos = true
         defer { isPreparingPhotos = false }
-        var images: [(UIImage, Date)] = []
+        var prepared: [(jpeg: Data, date: Date)] = []
         for item in items {
             guard let data = try? await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: data) else { continue }
-            images.append((image, DishPhotoStore.shootingDate(of: data) ?? Date()))
+                  let photo = await Self.prepare(data) else { continue }
+            prepared.append(photo)
         }
-        preparePhotos(images, skipped: items.count - images.count)
+        showDrafts(prepared, attempted: items.count)
     }
 
-    private func preparePhotos(_ images: [(UIImage, Date)], skipped: Int = 0) {
-        let drafts = images.compactMap { image, date in
-            DishPhotoStore.prepareJPEG(from: image).flatMap { PhotoDraft(jpeg: $0, date: date) }
+    private func importCameraPhoto(_ image: UIImage, date: Date) async {
+        isPreparingPhotos = true
+        defer { isPreparingPhotos = false }
+        let jpeg = await Self.prepareJPEG(image)
+        showDrafts(jpeg.map { [($0, date)] } ?? [], attempted: 1)
+    }
+
+    @concurrent
+    private nonisolated static func prepare(_ data: Data) async -> (jpeg: Data, date: Date)? {
+        autoreleasepool {
+            guard let image = DishPhotoStore.downsample(data),
+                  let jpeg = DishPhotoStore.prepareJPEG(from: image) else { return nil }
+            return (jpeg, DishPhotoStore.shootingDate(of: data) ?? Date())
         }
+    }
+
+    @concurrent
+    private nonisolated static func prepareJPEG(_ image: UIImage) async -> Data? {
+        autoreleasepool { DishPhotoStore.prepareJPEG(from: image) }
+    }
+
+    private func showDrafts(_ prepared: [(jpeg: Data, date: Date)], attempted: Int) {
+        let drafts = prepared.compactMap { PhotoDraft(jpeg: $0.jpeg, date: $0.date) }
         if !drafts.isEmpty {
             // shortcut: photos that fail to load next to good ones are dropped silently; an alert would clash with the sheet.
             photoBatch = PhotoBatch(photos: drafts)
-        } else if skipped + images.count > 0 {
+        } else if attempted > 0 {
             photoError = "Le foto scelte non sono state lette. Riprova o scegline altre."
         }
     }
 
     // MARK: - Scanner and search results
 
+    /// At AX sizes the guide gets shorter and the status scrolls when it still does not fit,
+    /// so long scanner errors and the lookup's Annulla stay whole above the photo buttons.
     private var scannerGuide: some View {
         VStack(spacing: 14) {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(.white, lineWidth: 3)
                 .frame(maxWidth: 300)
-                .frame(height: 160)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 110 : 160)
                 .padding(.horizontal, 24)
                 .onGeometryChange(for: CGRect.self, of: { proxy in
                     proxy.frame(in: .global)
@@ -515,8 +546,13 @@ struct AddView: View {
                 .shadow(color: .black.opacity(0.35), radius: 8)
                 .allowsHitTesting(false)
 
-            scannerStatus
-                .padding(.horizontal, 24)
+            ViewThatFits(in: .vertical) {
+                scannerStatus
+                ScrollView { scannerStatus }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .clipped() // otherwise the text runs on under the photo buttons
+            }
+            .padding(.horizontal, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

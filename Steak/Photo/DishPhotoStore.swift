@@ -5,7 +5,7 @@ import UIKit
 /// Dish photo files in Application Support/DishPhotos, referenced by file name only
 /// (the container path changes between installs).
 enum DishPhotoStore {
-    private static let longSide: CGFloat = 1568
+    static let longSide: CGFloat = 1568
     private static let maxBytes = 300_000
 
     private static var folder: URL {
@@ -27,6 +27,20 @@ enum DishPhotoStore {
             if let data, data.count <= maxBytes { break }
         }
         return data
+    }
+
+    /// Decodes straight to at most `maxPixelSize` on the long side (EXIF orientation applied),
+    /// never holding the full-size bitmap: a 48 MP photo would be about 190 MB decoded.
+    static func downsample(_ data: Data, maxPixelSize: CGFloat = longSide) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 
     /// EXIF DateTimeOriginal + OffsetTimeOriginal of the original picture data.

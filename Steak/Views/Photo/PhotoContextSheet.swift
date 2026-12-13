@@ -12,7 +12,8 @@ struct PhotoDraft: Identifiable {
     var meal: MealType
 
     init?(jpeg: Data, date: Date) {
-        guard let image = UIImage(data: jpeg) else { return nil }
+        // Preview-sized: ten 1568 px bitmaps would sit in memory for the whole sheet.
+        guard let image = DishPhotoStore.downsample(jpeg, maxPixelSize: 800) else { return nil }
         self.jpeg = jpeg
         self.date = date
         self.image = image
@@ -113,6 +114,7 @@ struct PhotoContextSheet: View {
     /// Writes every photo and its placeholder entry in one save. On failure nothing is kept:
     /// the inserts are rolled back and only the files written here are deleted.
     private func analyze() async {
+        guard !isSaving else { return } // a double tap would queue every dish twice
         focusedPhoto = nil
         isSaving = true
         var written: [String] = []

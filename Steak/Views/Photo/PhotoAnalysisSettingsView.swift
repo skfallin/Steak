@@ -108,8 +108,8 @@ struct PhotoAnalysisSettingsView: View {
                 Button("Rimuovi chiave", role: .destructive) { isConfirmingRemoval = true }
             } else {
                 SecureField("Chiave API", text: $keyDraft, prompt: Text("Incolla la chiave API"))
-                    .textContentType(.password)
-                    .accessibilityLabel("Chiave API") // the prompt alone left the field unlabelled
+                    // The prompt alone left the field unlabelled. No .password content type: AutoFill would offer saved passwords.
+                    .accessibilityLabel(settings.kind == .openAICompatible ? "Chiave API, facoltativa" : "Chiave API")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .key)
@@ -125,12 +125,7 @@ struct PhotoAnalysisSettingsView: View {
                 }
             }
         } header: {
-            if settings.kind == .openAICompatible {
-                Text("Chiave API (facoltativa)")
-                    .accessibilityLabel("Chiave API, facoltativa")
-            } else {
-                Text("Chiave API")
-            }
+            Text(settings.kind == .openAICompatible ? "Chiave API (facoltativa)" : "Chiave API")
         } footer: {
             VStack(alignment: .leading, spacing: Layout.medium) {
                 if let message = keyError ?? issueMessage {
