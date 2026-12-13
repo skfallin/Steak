@@ -67,7 +67,8 @@ struct AnalysisChecks {
         precondition(fresh.status == .queued && fresh.confidence == nil && fresh.ingredients.isEmpty && fresh.questions.isEmpty)
         checkPayload()
         checkRevisionMerge()
-        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge.")
+        checkStateMachine()
+        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge, state machine.")
     }
 
     /// Valid payload as a dictionary; each check mutates one field and re-encodes.
@@ -168,5 +169,39 @@ struct AnalysisChecks {
         precondition(RevisionMerge.apply(revised: [ing("i1", "Pasta", 100), ing("i3", "Parmigiano", 10)], current: [ing("i1", "Pasta", 100)], correction: "").map(\.id) == ["i1", "i3"])
         // Empty name never counts as cited.
         precondition(RevisionMerge.apply(revised: [ing("i1", "", 250)], current: [ing("i1", "", 150, manual: true)], correction: "qualcosa")[0].grams == 150)
+    }
+
+    static func checkStateMachine() {
+        func p(_ status: AnalysisStatus, attempts: Int = 0, rounds: Int = 0, code: String? = nil) -> AnalysisProgress {
+            AnalysisProgress(status: status, attempts: attempts, questionRounds: rounds, lastErrorCode: code)
+        }
+        // Retryable: backoff 2 s, 10 s, then failed on the third attempt.
+        let first = AnalysisStateMachine.afterFailure(p(.analyzing), error: .server)
+        precondition(first.progress == p(.queued, attempts: 1, code: "server") && first.retryAfter == 2)
+        let second = AnalysisStateMachine.afterFailure(first.progress, error: .timeout)
+        precondition(second.progress.status == .queued && second.progress.attempts == 2 && second.retryAfter == 10)
+        let third = AnalysisStateMachine.afterFailure(p(.analyzing, attempts: 2), error: .server)
+        precondition(third.progress == p(.failed, attempts: 3, code: "server") && third.retryAfter == nil)
+        // Offline: wait for the network, attempts untouched.
+        let off = AnalysisStateMachine.afterFailure(p(.analyzing, attempts: 1), error: .offline)
+        precondition(off.progress.status == .queued && off.progress.attempts == 1 && off.retryAfter == nil)
+        // Non-retryable: failed with the error code, attempts untouched.
+        let key = AnalysisStateMachine.afterFailure(p(.analyzing), error: .invalidKey)
+        precondition(key.progress == p(.failed, code: "invalidKey") && key.retryAfter == nil)
+        let notFood = AnalysisStateMachine.afterFailure(p(.analyzing), error: .notFood("mano"))
+        precondition(notFood.progress.status == .failed && notFood.progress.lastErrorCode == "notFood:mano")
+        // Success: questions only while rounds < 2; counters and error reset.
+        let asked = AnalysisStateMachine.afterSuccess(p(.analyzing, attempts: 2, code: "server"), questionCount: 2)
+        precondition(asked == p(.needsDetail, rounds: 1))
+        precondition(AnalysisStateMachine.afterSuccess(p(.analyzing, rounds: 1), questionCount: 1).questionRounds == 2)
+        precondition(AnalysisStateMachine.afterSuccess(p(.analyzing, rounds: 2), questionCount: 2) == p(.toConfirm, rounds: 2))
+        precondition(AnalysisStateMachine.afterSuccess(p(.analyzing), questionCount: 0) == p(.toConfirm))
+        precondition(AnalysisStateMachine.allowsQuestions(p(.analyzing, rounds: 1)) && !AnalysisStateMachine.allowsQuestions(p(.analyzing, rounds: 2)))
+        // Relaunch: only an orphaned analyzing goes back to queued.
+        precondition(AnalysisStateMachine.recoverOnLaunch(p(.analyzing, attempts: 1), hasLiveTask: false) == p(.queued, attempts: 1))
+        precondition(AnalysisStateMachine.recoverOnLaunch(p(.analyzing), hasLiveTask: true).status == .analyzing)
+        for s in [AnalysisStatus.queued, .needsDetail, .toConfirm, .confirmed, .failed] {
+            precondition(AnalysisStateMachine.recoverOnLaunch(p(s), hasLiveTask: false) == p(s))
+        }
     }
 }
