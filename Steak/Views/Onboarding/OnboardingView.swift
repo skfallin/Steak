@@ -5,6 +5,8 @@ struct OnboardingView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    // Taller than one heading line, so a line under a bar edge fades out instead of showing only half its height.
+    @ScaledMetric(relativeTo: .title) private var fadeHeight: CGFloat = 40
 
     @State private var step = 0
     /// Direction of the last step change: pages slide in from the side they move toward.
@@ -158,7 +160,7 @@ struct OnboardingView: View {
                     // Outside a Form it drops its label, so "Età" is drawn behind it.
                     // shortcut: only the value opens the menu (the UIKit menu button ignores buttonSizing here), move the panel into a Form if the whole row must be tappable.
                     Picker("Età", selection: $age) {
-                        ForEach(5...120, id: \.self) { Text("\($0)").tag($0) }
+                        ForEach(5...120, id: \.self) { Text("\($0)").accessibilityLabel("\($0) anni").tag($0) }
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
@@ -252,15 +254,16 @@ struct OnboardingView: View {
         AtmosphericBackground()
     }
 
-    /// A short paper fade off a bar's inner edge, so the text scrolling under it fades instead of being sliced.
+    /// A paper fade off a bar's inner edge, a heading line tall, so the text scrolling under it fades instead of being sliced.
     private func paperFade(_ edge: VerticalEdge) -> some View {
+        // A short solid band hides the line right at the bar edge; the rest fades over about a line.
         LinearGradient(
-            colors: [Theme.paper, Theme.paper.opacity(0)],
+            stops: [.init(color: Theme.paper, location: 0), .init(color: Theme.paper, location: 0.3), .init(color: Theme.paper.opacity(0), location: 1)],
             startPoint: edge == .top ? .top : .bottom,
             endPoint: edge == .top ? .bottom : .top
         )
-        .frame(height: Layout.medium)
-        .offset(y: edge == .top ? Layout.medium : -Layout.medium)
+        .frame(height: fadeHeight)
+        .offset(y: edge == .top ? fadeHeight : -fadeHeight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
