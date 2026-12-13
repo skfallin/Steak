@@ -37,7 +37,7 @@
 
 - **Check + build:** `scripts/check.sh`, creato nel Task 0. Expected: una riga `… checks passed …` per ogni file in `Tests/`, poi `** BUILD SUCCEEDED **`.
 - **Un solo check:** `scripts/check.sh Tests/DiaryChecks.swift`, che salta la build.
-- **Simulatore:** iPhone 17 (o la taglia più piccola disponibile), con launch args `-uitest-seed`, `-uitest-tab-add`, `-uitest-tab-profile`, `-uitest-search=<testo>`.
+- **Simulatore:** launch args `-uitest-seed`, `-uitest-tab-add`, `-uitest-tab-profile`, `-uitest-search=<testo>`. Gli implementer **non** pilotano il simulatore: eseguono solo `scripts/check.sh`. I passi "sul simulatore" di ogni task li esegue il `frontend-review` a fine blocco, sul device "Steak UI Review" tramite gli strumenti device di T3.
 
 ---
 
@@ -127,16 +127,17 @@ print("Diary checks passed: day subtitle, range, midnight rule, snapshot round-t
 **Interfaces:**
 - Produces:
   - `@MainActor @Observable final class ToastCenter`
-    - `struct Toast: Identifiable, Equatable { let id: UUID; let message: String; let hasUndo: Bool }`
+    - `enum ToastStyle: Equatable { case success, warning }`
+    - `struct Toast: Identifiable, Equatable { let id: UUID; let message: String; let style: ToastStyle; let hasUndo: Bool }`
     - `private(set) var current: Toast?`
-    - `func show(_ message: String, undo: (() -> Void)? = nil, duration: Duration = .seconds(4.5))`: sostituisce il toast corrente e il suo undo, poi programma `dismiss(id:)`.
+    - `func show(_ message: String, style: ToastStyle = .success, undo: (() -> Void)? = nil, duration: Duration = .seconds(4.5))`: sostituisce il toast corrente e il suo undo, poi programma `dismiss(id:)`.
     - `func undo()`: esegue l'undo del toast corrente una sola volta e chiude il toast.
     - `func dismiss(id: UUID)`: chiude il toast solo se `current?.id == id`.
   - `struct ToastOverlay: View`
     - Legge `@Environment(ToastCenter.self)`.
     - Mostra una capsula Liquid Glass con il messaggio e il pulsante "Annulla" (se `hasUndo`).
     - Transizione `.move(edge: .bottom).combined(with: .opacity)`, solo dissolvenza con Riduci movimento.
-    - Quando compare: `.sensoryFeedback(.success, trigger: current?.id)` e `AccessibilityNotification.Announcement(message).post()`.
+    - Quando compare: un solo haptic, `.success` o `.warning` secondo `style` (trigger `current?.id`), e `AccessibilityNotification.Announcement(message).post()`. È l'unica fonte di haptic per toast: i chiamanti non ne aggiungono altri.
 
 - [ ] **Step 1: scrivi il test che fallisce** `Tests/ToastChecks.swift`. È un `@main` con `static func main() async` e `MainActor.run` attorno al corpo.
 
@@ -201,8 +202,8 @@ print("Toast checks passed: replacement, stale timer, single undo, no-undo toast
 - [ ] **Step 3:** `delete(_:)`.
   - Cattura `FoodEntrySnapshot`, poi `withAnimation { context.delete; save }`.
   - In caso di errore: rollback e l'alert attuale.
-  - Se riesce: `toast.show("Eliminato", undo: { insert(snapshot.makeEntry()); save })`. Se il salvataggio dell'undo fallisce, rollback e alert.
-  - Haptic `.sensoryFeedback(.warning, trigger: deletedCount)`.
+  - Se riesce: `toast.show("Eliminato", style: .warning, undo: { insert(snapshot.makeEntry()); save })`. Se il salvataggio dell'undo fallisce, rollback e alert.
+  - L'haptic `.warning` arriva dal toast (Task 2): nessun `sensoryFeedback` aggiuntivo in Home.
 - [ ] **Step 4:** Numeri animati (M2).
   - "Assunte", l'anello (già fatto in `CalorieRing`) e i valori di `MacroBar` usano `.contentTransition(.numericText(value:))` con `.animation(reduceMotion ? nil : .smooth, value:)`.
   - Nella prima apparizione l'animazione parte da 0. Accettabile: il valore precedente non è persistito.
