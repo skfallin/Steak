@@ -145,7 +145,7 @@ struct PortionPickerSheet: View {
             if !product.brand.isEmpty {
                 Text(product.brand)
                     .font(.steak(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         .padding(.top, 4)
@@ -155,8 +155,9 @@ struct PortionPickerSheet: View {
         Button(action: addEntry) {
             Label("Aggiungi a \(mealType.label)", systemImage: "plus")
                 .font(.steak(.headline))
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, Layout.small)
+                .frame(maxWidth: .infinity, minHeight: 52) // grows instead of truncating at accessibility sizes
         }
         .buttonStyle(SteakButtonStyle())
         .disabled(!isValidEntry)

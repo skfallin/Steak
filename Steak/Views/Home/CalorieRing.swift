@@ -37,8 +37,14 @@ struct CalorieRing: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isOver ? "Calorie oltre l'obiettivo" : "Calorie rimanenti")
-        .accessibilityValue("\(displayedAmount.kcalText) chilocalorie")
+        .accessibilityLabel("Calorie")
+        .accessibilityValue(accessibilityValue)
+    }
+
+    private var accessibilityValue: String {
+        let percent = goal.isFinite && goal > 0 && consumed.isFinite ? Int((consumed / goal * 100).rounded()) : 0
+        let state = isOver ? "chilocalorie in più" : "chilocalorie rimaste"
+        return "\(displayedAmount.kcalText) \(state), obiettivo \(goal.kcalText), \(percent) percento"
     }
 
     private var ring: some View {

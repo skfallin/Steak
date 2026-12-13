@@ -11,6 +11,7 @@ struct CancelButton: View {
         Button("Annulla") {
             if isDirty { isConfirming = true } else { dismiss() }
         }
+        .navBarButtonTextSize()
         .confirmationDialog("Scarta modifiche?", isPresented: $isConfirming, titleVisibility: .visible) {
             Button("Scarta", role: .destructive, action: dismiss)
             Button("Continua a modificare", role: .cancel) {}

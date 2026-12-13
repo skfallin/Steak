@@ -112,6 +112,7 @@ struct ManualFoodForm: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Aggiungi") { addEntry() }
                         .font(.steak(.body, weight: .semibold))
+                        .navBarButtonTextSize()
                         // The root ink foreground style turns off the system's disabled dimming.
                         .foregroundStyle(Theme.ink.opacity(draft == nil ? 0.35 : 1))
                         .disabled(draft == nil)

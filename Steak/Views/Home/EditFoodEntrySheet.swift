@@ -102,7 +102,7 @@ struct EditFoodEntrySheet: View {
                         Text(entry.name)
                         if !entry.brand.isEmpty {
                             Text(entry.brand)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                     }
 
@@ -112,7 +112,7 @@ struct EditFoodEntrySheet: View {
                                 .focused($isGramsFocused)
                         } else {
                             Text(gramsUnavailableMessage)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -157,6 +157,7 @@ struct EditFoodEntrySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Salva") { save() }
                         .font(.steak(.body, weight: .semibold))
+                        .navBarButtonTextSize()
                         // The root ink foreground style turns off the system's disabled dimming.
                         .foregroundStyle(Theme.ink.opacity(canSave ? 1 : 0.35))
                         .disabled(!canSave)

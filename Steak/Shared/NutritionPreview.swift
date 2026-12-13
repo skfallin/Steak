@@ -16,7 +16,7 @@ struct NutritionPreview: View {
                     .font(.steakNumber(.largeTitle).monospacedDigit())
                     .contentTransition(.numericText(value: calories))
                 Text("kcal")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 Spacer()
             }
 

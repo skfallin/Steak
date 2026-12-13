@@ -174,7 +174,8 @@ struct OnboardingView: View {
         StepContainer(title: "Attività e obiettivo", subtitle: nil) {
             VStack(alignment: .leading, spacing: Layout.section) {
                 VStack(alignment: .leading, spacing: Layout.small) {
-                    groupHeader("Quanto ti muovi?")
+                    SectionHeader("Quanto ti muovi?")
+                        .padding(.bottom, Layout.xSmall)
                     ForEach(ActivityLevel.allCases) { level in
                         selectRow(
                             title: level.label,
@@ -186,7 +187,8 @@ struct OnboardingView: View {
                 .sensoryFeedback(.selection, trigger: activity)
 
                 VStack(alignment: .leading, spacing: Layout.small) {
-                    groupHeader("Qual è il tuo obiettivo?")
+                    SectionHeader("Qual è il tuo obiettivo?")
+                        .padding(.bottom, Layout.xSmall)
                     ForEach(Goal.allCases) { option in
                         selectRow(
                             title: option.label,
@@ -207,7 +209,7 @@ struct OnboardingView: View {
                     .font(.steakNumber(.largeTitle).monospacedDigit())
                     .contentTransition(.numericText())
                 Text("kcal al giorno")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
 
                 VStack(spacing: Layout.small) {
                     summaryRow("Mantenimento", value: "\(previewTDEE.kcalText) kcal")
@@ -279,13 +281,6 @@ struct OnboardingView: View {
         return layout(content)
     }
 
-    private func groupHeader(_ text: String) -> some View {
-        Text(text)
-            .font(.steak(.title3, weight: .semibold))
-            .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, Layout.xSmall)
-    }
-
     private func optionCard(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
@@ -295,7 +290,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .selectionPanel(selected: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableRowStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -304,24 +299,24 @@ struct OnboardingView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.steak(.headline))
-                    Text(detail).font(.steak(.subheadline)).foregroundStyle(.secondary)
+                    Text(detail).font(.steak(.subheadline)).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(selected ? Color.steakTint : Color.secondary)
+                    .foregroundStyle(selected ? Color.steakTint : Theme.muted)
                     .accessibilityHidden(true)
             }
             .padding(Layout.large)
             .selectionPanel(selected: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableRowStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func summaryRow(_ label: String, value: String) -> some View {
         HStack {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Theme.muted)
             Spacer()
             Text(value).font(.steak(.subheadline, weight: .semibold))
         }
@@ -413,14 +408,12 @@ private struct StepContainer<Content: View>: View {
         VStack(spacing: Layout.xxLarge) {
             Spacer(minLength: Layout.xxLarge)
             VStack(spacing: Layout.small) {
-                Text(title)
-                    .font(.steak(.largeTitle, weight: .bold))
+                SectionHeader(title)
                     .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
                         .font(.steak(.body))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                 }
             }

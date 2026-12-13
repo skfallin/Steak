@@ -95,6 +95,13 @@ extension View {
             }
     }
 
+    /// Text bar buttons stay at the default size, like UIKit bar items, so an inline title keeps room at
+    /// accessibility sizes; a long press shows the large content viewer instead.
+    func navBarButtonTextSize() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.large)
+            .accessibilityShowsLargeContentViewer()
+    }
+
     func steakForm() -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.paper)
@@ -117,6 +124,18 @@ struct SteakButtonStyle: ButtonStyle {
             .offset(y: configuration.isPressed ? 3 : 0)
             .opacity(isEnabled ? 1 : 0.45)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Press feedback for a tappable row or card that is not a List row (List rows keep the system highlight).
+struct PressableRowStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: configuration.isPressed)
     }
 }
 
@@ -157,5 +176,38 @@ struct StackedAtAccessibilitySizesStyle: LabeledContentStyle {
 }
 
 extension LabeledContentStyle where Self == StackedAtAccessibilitySizesStyle {
+    static var stackedAtAccessibilitySizes: Self { .init() }
+}
+
+/// Puts the switch under its label at accessibility sizes, so a long word is not broken mid-word
+/// in the column the switch leaves.
+struct StackedToggleAtAccessibilitySizesStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Stacked(configuration: configuration)
+    }
+
+    private struct Stacked: View {
+        let configuration: ToggleStyleConfiguration
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+        var body: some View {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Layout.small) {
+                    configuration.label
+                        .accessibilityHidden(true) // the switch below carries the same label
+                    Toggle(isOn: configuration.$isOn) { configuration.label }
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Toggle(configuration)
+                    .toggleStyle(.switch)
+            }
+        }
+    }
+}
+
+extension ToggleStyle where Self == StackedToggleAtAccessibilitySizesStyle {
     static var stackedAtAccessibilitySizes: Self { .init() }
 }

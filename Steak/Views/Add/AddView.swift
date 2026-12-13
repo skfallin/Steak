@@ -449,6 +449,7 @@ struct AddView: View {
         statusScreen {
             Image(systemName: "camera.fill")
                 .font(.system(size: 40))
+                .accessibilityHidden(true)
                 .padding(Layout.xxLarge)
                 .foregroundStyle(Color.steakTint)
                 .steakPanel(fill: Theme.blush, radius: 24, raised: true)
@@ -471,6 +472,7 @@ struct AddView: View {
         statusScreen {
             Image(systemName: "video.slash.fill")
                 .font(.system(size: 40))
+                .accessibilityHidden(true)
                 .padding(Layout.xxLarge)
                 .foregroundStyle(Color.steakTint)
                 .steakPanel(fill: Theme.blush, radius: 24, raised: true)
@@ -539,7 +541,7 @@ struct SearchResultRow: View {
                     if !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.steak(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                             .lineLimit(isStacked ? nil : 1)
                     }
                 }
@@ -550,21 +552,22 @@ struct SearchResultRow: View {
                             .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
                         Text("kcal/100g")
                             .font(.steak(.caption2))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                 }
                 if !isStacked {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Layout.medium)
             .padding(.vertical, Layout.medium)
-            .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
+            .steakPanel(radius: 16)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableRowStyle())
     }
 
     /// Brand and pack size tell apart results that share a name.

@@ -103,13 +103,13 @@ struct ProfileView: View {
 
     private func profileSection(_ profile: UserProfile) -> some View {
         Section("Profilo") {
-            HStack {
-                Text("Nome")
-                Spacer()
+            LabeledContent("Nome") {
                 TextField("Nome", text: persistedBinding(profile, keyPath: \.name))
                     .multilineTextAlignment(.trailing)
                     .focused($focusedField, equals: .name)
             }
+            .contentShape(.rect)
+            .onTapGesture { focusedField = .name }
 
             Picker("Sesso", selection: persistedBinding(profile, keyPath: \.sex)) {
                 ForEach(Sex.allCases) { sex in
@@ -117,14 +117,10 @@ struct ProfileView: View {
                 }
             }
 
-            Stepper(value: persistedBinding(profile, keyPath: \.age), in: 5...120) {
-                HStack {
-                    Text("Età")
-                    Spacer()
-                    Text("\(profile.age)")
-                        .foregroundStyle(Theme.muted)
-                }
+            Picker("Età", selection: persistedBinding(profile, keyPath: \.age)) {
+                ForEach(5...120, id: \.self) { Text("\($0)").tag($0) }
             }
+            .pickerStyle(.menu)
 
             UnitAwareNumberField(
                 label: "Altezza",
@@ -188,6 +184,7 @@ struct ProfileView: View {
                     )
                 }
             ))
+            .toggleStyle(.stackedAtAccessibilitySizes)
 
             if let manual = profile.manualCalorieGoal {
                 UnitAwareNumberField(

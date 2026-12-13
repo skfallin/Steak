@@ -15,7 +15,8 @@ struct SteakApp: App {
         AppFonts.register()
         // Navigation bar titles are UIKit-drawn and ignore SwiftUI fonts.
         UINavigationBar.appearance().largeTitleTextAttributes = [.font: AppFonts.uiFont(.largeTitle, weight: 700)]
-        UINavigationBar.appearance().titleTextAttributes = [.font: AppFonts.uiFont(.headline, weight: 600)]
+        // Fixed 17 pt like the system inline title: a scaled one truncates between the bar buttons at accessibility sizes.
+        UINavigationBar.appearance().titleTextAttributes = [.font: AppFonts.uiFont(.headline, weight: 600).withSize(17)]
     }
 
     var body: some Scene {
@@ -108,17 +109,17 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            HomeView(onAddTapped: { selection = .add })
-                .tabItem { Label("Diario", systemImage: "fork.knife") }
-                .tag(AppTab.home)
+            Tab("Diario", systemImage: "fork.knife", value: AppTab.home) {
+                HomeView(onAddTapped: { selection = .add })
+            }
 
-            AddView()
-                .tabItem { Label("Aggiungi", systemImage: "plus") }
-                .tag(AppTab.add)
+            Tab("Aggiungi", systemImage: "plus", value: AppTab.add) {
+                AddView()
+            }
 
-            ProfileView()
-                .tabItem { Label("Profilo", systemImage: "person.crop.circle") }
-                .tag(AppTab.profile)
+            Tab("Profilo", systemImage: "person.crop.circle", value: AppTab.profile) {
+                ProfileView()
+            }
         }
         .tint(.steakTint)
         .overlay(alignment: .bottom) {

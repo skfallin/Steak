@@ -33,8 +33,9 @@ struct MealPicker: View {
 
     private func picker(title: String) -> some View {
         Picker(title, selection: $selection) {
+            // Text only, like the other menu rows (Tema, Sesso, Età): a tinted icon read as a different control.
             ForEach(MealType.allCases) { meal in
-                Label(meal.label, systemImage: meal.icon).tag(meal)
+                Text(meal.label).tag(meal)
             }
         }
     }

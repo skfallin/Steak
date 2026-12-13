@@ -218,8 +218,7 @@ private struct DiaryList: View {
 
         return VStack(alignment: .leading, spacing: Layout.large) {
             HStack(alignment: .center) {
-                Text("Macro")
-                    .font(.steak(.title2, weight: .bold))
+                SectionHeader("Macro")
                 Spacer()
                 if !dynamicTypeSize.isAccessibilitySize {
                     SteakIllustration()
@@ -240,8 +239,7 @@ private struct DiaryList: View {
 
     private var mealsTitle: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(isToday ? "Pasti di oggi" : "Pasti")
-                .font(.steak(.title2, weight: .bold))
+            SectionHeader(isToday ? "Pasti di oggi" : "Pasti")
             Spacer()
             Text(entries.count == 1 ? "1 voce" : "\(entries.count) voci")
                 .font(.steak(.caption))
@@ -281,6 +279,7 @@ private struct DiaryList: View {
         HStack(spacing: Layout.small) {
             Image(systemName: meal.icon)
                 .frame(width: mealIconWidth)
+                .accessibilityHidden(true)
             Text(meal.label)
                 .textCase(nil)
         }
@@ -379,16 +378,4 @@ private struct PersistenceFailure {
     static let restore = PersistenceFailure(
         title: "Ripristino non riuscito", message: "L'alimento non è stato ripristinato. Riprova."
     )
-}
-
-/// Press feedback for a tappable diary card; Reduce Motion keeps the dim and drops the scale.
-private struct PressableRowStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: configuration.isPressed)
-    }
 }
