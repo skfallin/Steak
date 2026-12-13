@@ -38,12 +38,17 @@ struct RootView: View {
     private var profile: UserProfile? { profiles.first }
 
     var body: some View {
-        if let profile, profile.hasCompletedOnboarding {
-            MainTabView(profile: profile)
-        } else {
-            OnboardingView()
-                .onAppear { seedUITestDataIfRequested() }
+        Group {
+            if let profile, profile.hasCompletedOnboarding {
+                MainTabView(profile: profile)
+                    .transition(.opacity)
+            } else {
+                OnboardingView()
+                    .transition(.opacity)
+                    .onAppear { seedUITestDataIfRequested() }
+            }
         }
+        .animation(.smooth, value: profile?.hasCompletedOnboarding)
     }
 
     /// DEBUG-only: `-uitest-seed` skips onboarding with sample data.
