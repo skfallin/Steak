@@ -126,82 +126,85 @@ final class AddViewModel {
 struct AddView: View {
     @State private var vm = AddViewModel()
     @State private var cameraStatus: AVAuthorizationStatus = CameraPermission.status
-    @State private var panelProgress: CGFloat = ProcessInfo.processInfo.arguments.contains("-uitest-expand-search") ? 1 : 0
-    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.3, bounce: 0.12)))
-    private var panelDragTranslation: CGFloat = 0
-    @ScaledMetric(relativeTo: .headline) private var panelHeaderHeight: CGFloat = 44
-    @ScaledMetric(relativeTo: .body) private var searchControlHeight: CGFloat = 52
+    @State private var isSearchPresented = false
     @State private var scannerGuideFrame: CGRect = .zero
     @State private var isVisible = false
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var searchFocused: Bool
 
     var body: some View {
         let scannerActive = isVisible
+            && !isSearchPresented
             && !vm.isLookingUpBarcode
             && vm.selectedProduct == nil
             && vm.notFound == nil
             && vm.lookupFailed == nil
             && !vm.showManualForm
             && scenePhase == .active
+        let showsCamera = cameraStatus == .authorized
 
-        return GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                if cameraStatus == .authorized {
-                    Color.black.ignoresSafeArea()
-                } else {
-                    AtmosphericBackground()
-                }
-
-                switch cameraStatus {
-                case .authorized:
-                    BarcodeScannerView(
-                        isActive: scannerActive,
-                        regionOfInterest: scannerGuideFrame,
-                        onCodeScanned: { code, _ in
-                            vm.handleScannedCode(code, fallback: loggedProduct(barcode: code))
-                        },
-                        onScannerError: vm.setScannerError
-                    )
-                        .ignoresSafeArea()
-                case .notDetermined:
-                    permissionPrompt
-                default:
-                    deniedView
-                }
-
-                if cameraStatus == .authorized {
-                    scannerGuide
-                        .allowsHitTesting(false)
-                }
-
-                VStack {
-                    HStack {
-                        Text("Aggiungi alimento")
-                            .font(.steak(.largeTitle, weight: .bold))
-                            .foregroundStyle(cameraStatus == .authorized ? Color.white : Theme.ink)
-                        Spacer()
-                        if cameraStatus == .authorized {
-                            TorchButton(isScannerActive: scannerActive)
+        return NavigationStack {
+            ZStack {
+                Group {
+                    if showsCamera {
+                        Color.black.ignoresSafeArea()
+                        BarcodeScannerView(
+                            isActive: scannerActive,
+                            regionOfInterest: scannerGuideFrame,
+                            onCodeScanned: { code, _ in
+                                vm.handleScannedCode(code, fallback: loggedProduct(barcode: code))
+                            },
+                            onScannerError: vm.setScannerError
+                        )
+                            .ignoresSafeArea()
+                        // Keeps the large title readable over a bright camera image.
+                        LinearGradient(
+                            stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.3)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                        scannerGuide
+                            .allowsHitTesting(false)
+                    } else {
+                        AtmosphericBackground()
+                        if isSearchPresented {
+                            // Covered by the results; kept out of the tree so VoiceOver skips it.
+                        } else if cameraStatus == .notDetermined {
+                            permissionPrompt
+                        } else {
+                            deniedView
                         }
                     }
-                    .padding(.horizontal, Layout.xLarge)
-                    .padding(.bottom, 28)
-                    .background {
-                        // Keeps the title readable over a bright camera image.
-                        if cameraStatus == .authorized {
-                            LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
-                                .ignoresSafeArea(edges: .top)
-                        }
-                    }
-                    Spacer()
                 }
+                .accessibilityHidden(isSearchPresented)
 
-                searchMenu(maxHeight: geo.size.height)
+                if isSearchPresented {
+                    searchResults
+                }
             }
+            .navigationTitle("Aggiungi")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarColorScheme(showsCamera && !isSearchPresented ? .dark : nil, for: .navigationBar)
+            .toolbar {
+                if showsCamera && !isSearchPresented {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TorchButton(isScannerActive: scannerActive)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Aggiungi a mano", systemImage: "square.and.pencil") { vm.addManually(nil) }
+                        .accessibilityLabel("Aggiungi alimento a mano")
+                }
+            }
+            .searchable(text: $vm.searchText, isPresented: $isSearchPresented, prompt: "Cerca alimento")
+            .searchToolbarBehavior(.minimize)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .onSubmit(of: .search) { vm.submitSearch() }
+        }
+        .onChange(of: isSearchPresented) { _, presented in
+            if !presented { vm.clearSearch() }
         }
         .onAppear(perform: ensureCameraPermission)
         // Tab views stay alive off screen; the camera should not.
@@ -212,11 +215,10 @@ struct AddView: View {
             let args = ProcessInfo.processInfo.arguments
             if let arg = args.first(where: { $0.hasPrefix("-uitest-search=") }) {
                 vm.searchText = String(arg.dropFirst("-uitest-search=".count))
+                // Under .minimize the system keeps the field collapsed; results still show.
+                isSearchPresented = true
                 vm.submitSearch()
             }
-        }
-        .onChange(of: searchFocused) { _, focused in
-            if focused { setPanelProgress(1) }
         }
         .sheet(item: $vm.selectedProduct) { product in
             PortionPickerSheet(product: product)
@@ -278,7 +280,7 @@ struct AddView: View {
         )
     }
 
-    // MARK: - Scrollable bottom menu
+    // MARK: - Scanner and search results
 
     private var scannerGuide: some View {
         VStack(spacing: 14) {
@@ -298,7 +300,6 @@ struct AddView: View {
                 .padding(.horizontal, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.bottom, 72)
     }
 
     @ViewBuilder
@@ -320,144 +321,7 @@ struct AddView: View {
         }
     }
 
-    private func searchMenu(maxHeight: CGFloat) -> some View {
-        let collapsedHeight = min(maxHeight, panelHeaderHeight + searchControlHeight + 36)
-        let expandedHeight = max(collapsedHeight, maxHeight * 0.78)
-        let travel = expandedHeight - collapsedHeight
-        let offset = SearchPanelAnchors.displayOffset(
-            travel * panelProgress - panelDragTranslation, travel: travel)
-        let height = collapsedHeight + max(0, offset)
-        let isOpen = height > collapsedHeight + 1
-        let panelShape = ConcentricRectangle(
-            uniformTopCorners: .concentric(minimum: .fixed(Layout.largeCornerRadius)),
-            uniformBottomCorners: .concentric
-        )
-
-        return VStack(spacing: 0) {
-            VStack(spacing: 8) {
-                Capsule()
-                    .fill(Theme.muted.opacity(0.5))
-                    .frame(width: 36, height: 4)
-                    .accessibilityHidden(true)
-                HStack {
-                    Button(action: togglePanel) {
-                        HStack(spacing: 6) {
-                            Text("Cerca alimento").font(.steak(.headline))
-                            Image(systemName: isOpen ? "chevron.down" : "chevron.up")
-                                .font(.subheadline.weight(.heavy))
-                            Spacer()
-                        }
-                        .frame(minHeight: panelHeaderHeight)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isOpen ? "Chiudi la ricerca alimenti" : "Apri la ricerca alimenti")
-                    .accessibilityValue("Aperta al \(Int(panelProgress * 100)) percento")
-                    .accessibilityAdjustableAction { direction in
-                        switch direction {
-                        case .increment: setPanelProgress(min(1, panelProgress + 0.25))
-                        case .decrement:
-                            let progress = max(0, panelProgress - 0.25)
-                            if progress == 0 { searchFocused = false }
-                            setPanelProgress(progress)
-                        @unknown default: break
-                        }
-                    }
-
-                    Button {
-                        vm.addManually(nil)
-                    } label: {
-                        Group {
-                            // The title would not fit beside "Cerca alimento" at accessibility sizes.
-                            if dynamicTypeSize.isAccessibilitySize {
-                                Image(systemName: "square.and.pencil")
-                            } else {
-                                Label("Aggiungi a mano", systemImage: "square.and.pencil")
-                            }
-                        }
-                        .font(.steak(.subheadline, weight: .semibold))
-                            .foregroundStyle(Color.steakTint)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Aggiungi alimento a mano")
-                }
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .contentShape(Rectangle())
-            .highPriorityGesture(panelDrag(travel: travel))
-
-            searchBar
-                .padding(.horizontal, Layout.large)
-
-            menuContent
-                .frame(maxHeight: .infinity)
-                .clipped()
-                .allowsHitTesting(isOpen)
-                .accessibilityHidden(!isOpen)
-        }
-        .padding(.bottom, Layout.large)
-        .frame(maxWidth: .infinity)
-        .frame(height: height, alignment: .top)
-        .clipped()
-        .background {
-            Color.clear
-                .glassEffect(.regular, in: panelShape)
-                .ignoresSafeArea(.container, edges: .bottom)
-        }
-        .offset(y: max(0, -offset))
-        .transaction { transaction in
-            if reduceMotion { transaction.animation = nil }
-        }
-    }
-
-    private func panelDrag(travel: CGFloat) -> some Gesture {
-        // Global coordinates keep the drag stable while the header itself moves.
-        DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .updating($panelDragTranslation) { value, translation, transaction in
-                transaction.animation = nil
-                translation = value.translation.height
-            }
-            .onEnded { value in
-                guard travel > 0 else { return }
-                let progress = SearchPanelAnchors.restingProgress(
-                    panelProgress * travel - value.translation.height, travel: travel)
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.12)) {
-                    panelProgress = progress
-                }
-                if panelProgress == 0 { searchFocused = false }
-            }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Cerca alimento…", text: Bindable(vm).searchText)
-                .focused($searchFocused)
-                .submitLabel(.search)
-                .onSubmit(vm.submitSearch)
-            if !vm.searchText.isEmpty {
-                Button {
-                    vm.clearSearch()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Cancella ricerca")
-            }
-        }
-        .padding(.horizontal, Layout.medium)
-        .frame(minHeight: searchControlHeight)
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
-    }
-
-    @ViewBuilder
-    private var menuContent: some View {
+    private var searchResults: some View {
         ScrollView {
             LazyVStack(spacing: Layout.small) {
                 if vm.isSearching && vm.results.isEmpty {
@@ -474,8 +338,7 @@ struct AddView: View {
                 } else {
                     ForEach(vm.results) { product in
                         SearchResultRow(product: product) {
-                            searchFocused = false
-                            collapsePanel()
+                            isSearchPresented = false
                             vm.selectedProduct = product
                         }
                     }
@@ -485,25 +348,7 @@ struct AddView: View {
             .padding(.vertical, Layout.medium)
         }
         .scrollDismissesKeyboard(.immediately)
-    }
-
-    private func togglePanel() {
-        if panelProgress > 0 {
-            collapsePanel()
-        } else {
-            setPanelProgress(1)
-        }
-    }
-
-    private func collapsePanel() {
-        searchFocused = false
-        setPanelProgress(0)
-    }
-
-    private func setPanelProgress(_ progress: CGFloat) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
-            panelProgress = progress
-        }
+        .background(Theme.paper)
     }
 
     // MARK: - Permission states
@@ -531,7 +376,6 @@ struct AddView: View {
             }
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 140)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -557,7 +401,6 @@ struct AddView: View {
             }
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 140)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -572,35 +415,6 @@ struct AddView: View {
         default:
             cameraStatus = .denied
         }
-    }
-}
-
-private enum SearchPanelAnchors {
-    static func displayOffset(_ offset: CGFloat, travel: CGFloat) -> CGFloat {
-        guard travel > 0 else { return 0 }
-        if offset < 0 { return -resistedDistance(-offset) }
-        if offset > travel { return travel + resistedDistance(offset - travel) }
-
-        let range = min(24, travel / 4)
-        let distance = min(offset, travel - offset)
-        guard distance < range else { return offset }
-        let fraction = distance / range
-        // Ease into each anchor without changing movement in the middle of the panel's travel.
-        let attractedDistance = range * fraction * fraction * (2 - fraction)
-        return offset < travel / 2 ? attractedDistance : travel - attractedDistance
-    }
-
-    static func restingProgress(_ offset: CGFloat, travel: CGFloat) -> CGFloat {
-        guard travel > 0 else { return 0 }
-        let range = min(24, travel / 4)
-        if offset <= range { return 0 }
-        if offset >= travel - range { return 1 }
-        return offset / travel
-    }
-
-    private static func resistedDistance(_ distance: CGFloat) -> CGFloat {
-        // Overpull approaches 12 points, even when the finger travels far past an anchor.
-        12 * (distance / (distance + 48))
     }
 }
 

@@ -372,13 +372,8 @@ struct TorchButton: View {
     @State private var isOn = false
 
     var body: some View {
-        Button(action: toggleTorch) {
-            Image(systemName: isOn ? "flashlight.on.fill" : "flashlight.off.fill")
-                .font(.body.weight(.semibold))
-                .frame(width: 44, height: 44)
-        }
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Torcia")
+        // Toolbar item: the bar supplies the glass and the tap target.
+        Button("Torcia", systemImage: isOn ? "flashlight.on.fill" : "flashlight.off.fill", action: toggleTorch)
         .accessibilityValue(isOn ? "Accesa" : "Spenta")
         // The torch goes out with the capture session.
         .onChange(of: isScannerActive) { _, active in
