@@ -81,6 +81,7 @@ struct PortionPickerSheet: View {
                         )
                         .font(.steak(.title3, weight: .semibold).monospacedDigit())
                         .focused($isAmountFocused)
+                        .labeledContentStyle(.stackedAtAccessibilitySizes)
 
                         if let serving = portion.servingGrams {
                             VStack(alignment: .leading, spacing: 4) {

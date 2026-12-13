@@ -11,7 +11,7 @@ struct MealPicker: View {
             menu
         } else {
             ViewThatFits(in: .horizontal) {
-                picker.pickerStyle(.segmented)
+                picker(title: "Pasto").pickerStyle(.segmented)
                 menu
             }
         }
@@ -20,13 +20,19 @@ struct MealPicker: View {
     /// Outside a Form a menu picker shows only its value, so the label is drawn here.
     /// Callers whose section header already says "Pasto" hide it with `.labelsHidden()`.
     private var menu: some View {
-        LabeledContent("Pasto") {
-            picker.pickerStyle(.menu).labelsHidden()
+        LabeledContent {
+            // Empty title: the menu button would otherwise read its title plus the label ("Pasto, Pasto").
+            picker(title: "").pickerStyle(.menu).labelsHidden()
+                .accessibilityLabel("Pasto")
+                .accessibilityValue(selection.label)
+        } label: {
+            Text("Pasto").accessibilityHidden(true)
         }
+        .labeledContentStyle(.stackedAtAccessibilitySizes)
     }
 
-    private var picker: some View {
-        Picker("Pasto", selection: $selection) {
+    private func picker(title: String) -> some View {
+        Picker(title, selection: $selection) {
             ForEach(MealType.allCases) { meal in
                 Label(meal.label, systemImage: meal.icon).tag(meal)
             }

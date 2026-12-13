@@ -129,3 +129,33 @@ struct SteakIllustration: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Outside a Form, puts the label above the value at accessibility sizes so neither is squeezed into a narrow column.
+/// Respects `.labelsHidden()`. Inside a Form leave the system style, which already stacks.
+struct StackedAtAccessibilitySizesStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Stacked(configuration: configuration)
+    }
+
+    private struct Stacked: View {
+        let configuration: LabeledContentStyleConfiguration
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.labelsVisibility) private var labelsVisibility
+
+        var body: some View {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Layout.xSmall) {
+                    if labelsVisibility != .hidden { configuration.label }
+                    configuration.content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                LabeledContent(configuration)
+            }
+        }
+    }
+}
+
+extension LabeledContentStyle where Self == StackedAtAccessibilitySizesStyle {
+    static var stackedAtAccessibilitySizes: Self { .init() }
+}
