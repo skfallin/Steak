@@ -50,8 +50,10 @@ struct ShareExportSheet: View {
                     Text("Livello")
                 } footer: {
                     Text(detail == .simple
-                        ? "Un rigo per piatto: porzione, kcal e macro."
-                        : "Aggiunge gli ingredienti dei piatti analizzati da foto.")
+                        ? "Una riga per piatto: porzione, kcal e macro."
+                        : "Aggiunge gli ingredienti dei piatti fotografati, con i loro valori.")
+                        .font(.steak(.footnote))
+                        .foregroundStyle(Theme.muted)
                 }
 
                 Section("Formato") {
@@ -63,10 +65,18 @@ struct ShareExportSheet: View {
                     .listRowInsets(EdgeInsets())
                 }
 
-                Section("Anteprima") {
+                Section {
                     preview
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
+                } header: {
+                    Text("Anteprima")
+                } footer: {
+                    if let note = summary.omittedNote {
+                        Text(note)
+                            .font(.steak(.footnote))
+                            .foregroundStyle(Theme.muted)
+                    }
                 }
             }
             .steakForm()
@@ -83,7 +93,12 @@ struct ShareExportSheet: View {
                     shareButton
                 }
             }
-            .task(id: "\(detail.rawValue)-\(format.rawValue)") { render() }
+            .task(id: "\(detail.rawValue)-\(format.rawValue)") {
+                export = nil
+                failed = false
+                await Task.yield() // lets "Preparo l'anteprima" show before the synchronous render
+                render()
+            }
         }
     }
 
@@ -102,10 +117,10 @@ struct ShareExportSheet: View {
                 }
             }
         } else {
-            Label("Condividi", systemImage: "square.and.arrow.up")
-                .foregroundStyle(Theme.muted)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityValue("Non disponibile")
+            Button {} label: {
+                Label("Condividi", systemImage: "square.and.arrow.up")
+            }
+            .disabled(true)
         }
     }
 
@@ -121,6 +136,7 @@ struct ShareExportSheet: View {
                             RoundedRectangle(cornerRadius: format == .pdf ? 4 : Layout.smallCornerRadius)
                                 .strokeBorder(Theme.blush, lineWidth: 1)
                         }
+                        .shadow(color: .black.opacity(0.08), radius: 8, y: 2) // lifts the cream card off the cream form
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -130,7 +146,7 @@ struct ShareExportSheet: View {
             ContentUnavailableView(
                 "Esportazione non riuscita",
                 systemImage: "exclamationmark.triangle",
-                description: Text("Prova con l'altro formato o con meno piatti.")
+                description: Text("Riprova, oppure scegli l'altro formato.")
             )
         } else {
             ProgressView("Preparo l'anteprima")
@@ -140,12 +156,11 @@ struct ShareExportSheet: View {
 
     private func previewLabel(pages: Int) -> String {
         let what = format == .pdf ? (pages == 1 ? "PDF di 1 pagina" : "PDF di \(pages) pagine") : "Immagine"
-        return "Anteprima. \(what), \(detail.label.lowercased()), \(summary.scopeLabel.lowercased()) di \(summary.dateText)"
+        let scope = summary.mealLabel?.lowercased() ?? "giornata"
+        return "Anteprima: \(what), \(detail.label.lowercased()), \(scope) di \(summary.dateText.lowercased())"
     }
 
     private func render() {
-        failed = false
-        export = nil
         switch format {
         case .image:
             let renderer = ShareCard.renderer(summary, detail)
@@ -158,7 +173,7 @@ struct ShareExportSheet: View {
         case .pdf:
             let pages = SharePDF.pages(summary, detail: detail)
             let images = pages.indices.compactMap { index in
-                let renderer = ImageRenderer(content: SharePDFPage(summary: summary, blocks: pages[index], number: index + 1, count: pages.count))
+                let renderer = ImageRenderer(content: SharePDFPage(summary: summary, lines: pages[index], number: index + 1, count: pages.count))
                 renderer.scale = 2
                 return renderer.uiImage
             }

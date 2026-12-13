@@ -1,14 +1,18 @@
 import SwiftUI
 import UIKit
 
-// The day export, drawn the same way for the image and the PDF: the day summary first, then one table per meal.
+// The day export, as an image (a summary panel, then one panel per meal) or as a printable PDF (a compact
+// header, then one flat table). Both share the same rows, so numbers line up the same way in each.
 // Always light and at a fixed text size, whatever the device settings: it is a document, not a screen.
 
 /// Fixed column widths keep every number of a meal under its label, right-aligned.
 private enum ShareColumns {
-    static let kcal: CGFloat = 50
-    static let macro: CGFloat = 38
-    static let spacing: CGFloat = 6
+    static let kcal: CGFloat = 42
+    static let macro: CGFloat = 32
+    /// Wide enough that two right-aligned neighbours never read as one number.
+    static let spacing: CGFloat = 10
+    /// An ingredient's grams, right-aligned before its name.
+    static let grams: CGFloat = 44
 }
 
 extension View {
@@ -21,10 +25,13 @@ extension View {
 
 extension ShareSummary {
     /// Same Italian style as `DayNavigation.subtitle`, year added when it isn't the current one.
-    var dateText: String {
+    var dateText: String { dateText(alwaysYear: false) }
+
+    /// A printout outlives the year it was made in, so the PDF always shows the year.
+    func dateText(alwaysYear: Bool) -> String {
         let style = Date.FormatStyle(locale: Locale(identifier: "it_IT")).weekday(.wide).day().month(.wide)
         let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
-        let text = date.formatted(sameYear ? style : style.year())
+        let text = date.formatted(sameYear && !alwaysYear ? style : style.year())
         return text.prefix(1).uppercased() + text.dropFirst() // "Domenica 13 dicembre": months stay lowercase
     }
 
@@ -34,12 +41,146 @@ extension ShareSummary {
         case .meal(let meal): meal.label
         }
     }
+
+    /// The meal name, nil for the whole day: the header only names the scope when it is narrower than the day.
+    var mealLabel: String? {
+        if case .meal(let meal) = scope { return meal.label }
+        return nil
+    }
 }
 
-/// Date, total kcal against the goal, macro totals.
-struct ShareHeaderView: View {
+// MARK: - Rows shared by the image and the PDF
+
+/// "kcal P C G" over the number columns.
+private struct ShareColumnLabels: View {
+    var body: some View {
+        HStack(spacing: ShareColumns.spacing) {
+            Spacer(minLength: 0)
+            Text("kcal").frame(width: ShareColumns.kcal, alignment: .trailing)
+            Text("P").foregroundStyle(Theme.proteinColor).frame(width: ShareColumns.macro, alignment: .trailing)
+            Text("C").foregroundStyle(Theme.carbsColor).frame(width: ShareColumns.macro, alignment: .trailing)
+            Text("G").foregroundStyle(Theme.fatColor).frame(width: ShareColumns.macro, alignment: .trailing)
+        }
+        .font(.steak(.caption, weight: .semibold))
+        .foregroundStyle(Theme.muted)
+        .accessibilityHidden(true)
+    }
+}
+
+/// kcal, protein, carbs, fat as whole numbers, each under its column label.
+private struct ShareNumbers: View {
+    let kcal, protein, carbs, fat: Double
+    let font: Font
+
+    init(_ row: ShareRow, font: Font) {
+        (kcal, protein, carbs, fat) = (row.kcal, row.protein, row.carbs, row.fat)
+        self.font = font
+    }
+
+    init(_ section: ShareSummary.Section, font: Font) {
+        (kcal, protein, carbs, fat) = (section.calories, section.protein, section.carbs, section.fat)
+        self.font = font
+    }
+
+    var body: some View {
+        HStack(spacing: ShareColumns.spacing) {
+            Text(kcal.kcalText).frame(width: ShareColumns.kcal, alignment: .trailing)
+            Text(protein.gramsText).frame(width: ShareColumns.macro, alignment: .trailing)
+            Text(carbs.gramsText).frame(width: ShareColumns.macro, alignment: .trailing)
+            Text(fat.gramsText).frame(width: ShareColumns.macro, alignment: .trailing)
+        }
+        .font(font.monospacedDigit())
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// The meal name with its subtotals in the number columns; "Pranzo (segue)" alone where a meal carries over.
+private struct ShareMealRow: View {
+    let section: ShareSummary.Section
+    var continued = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: ShareColumns.spacing) {
+            Text(continued ? "\(section.meal.label) (segue)" : section.meal.label)
+                .font(.steak(.headline, weight: .bold))
+                .foregroundStyle(Color.steakTint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !continued {
+                ShareNumbers(section, font: .steakNumber(.subheadline, weight: .bold))
+            }
+        }
+    }
+}
+
+/// Name and portion on the left, values on the right; the name alone with "(segue)" where its ingredients carry over.
+private struct ShareDishRow: View {
+    let row: ShareRow
+    var continued = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: ShareColumns.spacing) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(continued ? "\(row.name) (segue)" : row.name)
+                    .font(.steak(.callout, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                if !continued {
+                    Text(row.portion)
+                        .font(.steak(.footnote))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !continued {
+                ShareNumbers(row, font: .steakNumber(.callout, weight: .semibold))
+            }
+        }
+    }
+}
+
+/// Grams in a fixed column, then the name, then the values, all muted under the dish.
+private struct ShareIngredientRow: View {
+    let row: ShareRow
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: ShareColumns.spacing) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.small) {
+                Text(row.portion)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(width: ShareColumns.grams, alignment: .trailing)
+                Text(row.name)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ShareNumbers(row, font: .steakNumber(.footnote, weight: .medium))
+                .foregroundStyle(Theme.muted)
+        }
+        .font(.steak(.footnote))
+    }
+}
+
+/// "1 piatto non incluso: la stima non è pronta."
+private struct ShareOmittedNote: View {
     let summary: ShareSummary
-    var fill: Color = Theme.surface
+
+    var body: some View {
+        if let note = summary.omittedNote {
+            Text(note)
+                .font(.steak(.footnote))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+// MARK: - Image
+
+/// Date, total kcal against the goal, macro totals.
+private struct ShareHeaderView: View {
+    let summary: ShareSummary
 
     private var isWholeDay: Bool { summary.scope == .day }
 
@@ -50,9 +191,11 @@ struct ShareHeaderView: View {
                     .font(.steakNumber(.title3, weight: .black))
                     .foregroundStyle(Color.steakTint)
                 Spacer()
-                Text(summary.scopeLabel)
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
+                if let meal = summary.mealLabel {
+                    Text(meal)
+                        .font(.steak(.subheadline))
+                        .foregroundStyle(Theme.muted)
+                }
             }
             Text(summary.dateText)
                 .font(.steak(.title2, weight: .bold))
@@ -85,7 +228,7 @@ struct ShareHeaderView: View {
         }
         .padding(Layout.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .steakPanel(fill: fill, radius: Layout.mediumCornerRadius)
+        .steakPanel(fill: Theme.surface, radius: Layout.mediumCornerRadius)
     }
 
     private var progress: some View {
@@ -113,28 +256,15 @@ struct ShareHeaderView: View {
     }
 }
 
-/// One meal as a table: title and subtotal, column labels, a row per dish, ingredients indented under their dish.
-struct ShareMealView: View {
+/// One meal as a panel: column labels, the meal row with its subtotals, a row per dish, ingredients indented.
+private struct ShareMealView: View {
     let section: ShareSummary.Section
     let dishes: [ShareDish]
-    /// False for the continuation of a meal split across PDF pages.
-    var showsTitle = true
-    var fill: Color = Theme.surface
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.small) {
-            if showsTitle {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(section.meal.label)
-                        .font(.steak(.title3, weight: .bold))
-                        .foregroundStyle(Color.steakTint)
-                    Spacer(minLength: Layout.small)
-                    Text("\(section.calories.kcalText) kcal")
-                        .font(.steakNumber(.headline, weight: .bold).monospacedDigit())
-                        .fixedSize()
-                }
-            }
-            columnLabels
+            ShareColumnLabels()
+            ShareMealRow(section: section)
             Theme.blush.frame(height: 1)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(dishes.enumerated()), id: \.offset) { index, dish in
@@ -145,68 +275,25 @@ struct ShareMealView: View {
         }
         .padding(Layout.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .steakPanel(fill: fill, radius: Layout.mediumCornerRadius)
-    }
-
-    private var columnLabels: some View {
-        HStack(spacing: ShareColumns.spacing) {
-            Spacer(minLength: 0)
-            Text("kcal").frame(width: ShareColumns.kcal, alignment: .trailing)
-            Text("P").foregroundStyle(Theme.proteinColor).frame(width: ShareColumns.macro, alignment: .trailing)
-            Text("C").foregroundStyle(Theme.carbsColor).frame(width: ShareColumns.macro, alignment: .trailing)
-            Text("G").foregroundStyle(Theme.fatColor).frame(width: ShareColumns.macro, alignment: .trailing)
-        }
-        .font(.steak(.caption, weight: .semibold))
-        .foregroundStyle(Theme.muted)
+        .steakPanel(fill: Theme.surface, radius: Layout.mediumCornerRadius)
     }
 
     private func dishView(_ dish: ShareDish) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: ShareColumns.spacing) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(dish.row.name)
-                        .font(.steak(.callout, weight: .medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(dish.row.portion)
-                        .font(.steak(.footnote))
-                        .foregroundStyle(Theme.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                numbers(dish.row, font: .steakNumber(.callout, weight: .semibold))
-            }
+            ShareDishRow(row: dish.row)
             if !dish.ingredients.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(dish.ingredients.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .firstTextBaseline, spacing: ShareColumns.spacing) {
-                            Text("\(item.name)  \(Text(item.portion).foregroundStyle(Theme.muted))")
-                                .font(.steak(.footnote))
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            numbers(item, font: .steakNumber(.footnote, weight: .medium))
-                                .foregroundStyle(Theme.muted)
-                        }
+                        ShareIngredientRow(row: item)
                     }
                 }
-                .padding(.leading, Layout.medium)
+                .padding(.leading, Layout.small)
                 .overlay(alignment: .leading) {
                     Capsule().fill(Theme.blush).frame(width: 2)
                 }
             }
         }
         .padding(.vertical, Layout.small)
-    }
-
-    /// kcal in ink, macros plain: the column labels carry the macro colours.
-    private func numbers(_ row: ShareRow, font: Font) -> some View {
-        Group {
-            Text(row.kcal.kcalText).frame(width: ShareColumns.kcal, alignment: .trailing)
-            Text(row.protein.gramsText).frame(width: ShareColumns.macro, alignment: .trailing)
-            Text(row.carbs.gramsText).frame(width: ShareColumns.macro, alignment: .trailing)
-            Text(row.fat.gramsText).frame(width: ShareColumns.macro, alignment: .trailing)
-        }
-        .font(font.monospacedDigit())
-        .lineLimit(1)
-        .fixedSize()
     }
 }
 
@@ -227,6 +314,8 @@ struct ShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.medium) {
             ShareHeaderView(summary: summary)
+            ShareOmittedNote(summary: summary)
+                .padding(.horizontal, Layout.xSmall)
             ForEach(summary.sections, id: \.meal) { section in
                 ShareMealView(section: section, dishes: section.dishes(detail))
             }
@@ -287,65 +376,103 @@ struct ShareCardImage: Transferable {
 // MARK: - PDF
 
 /// A4 portrait, drawn by `ImageRenderer` into a PDF context so the text stays vector.
+/// Built for print: no panels or fills, one flat table, column labels at the top of every page.
 @MainActor enum SharePDF {
     static let pageSize = CGSize(width: 595.2, height: 841.8)
     static let margin: CGFloat = 40
     static let footerHeight: CGFloat = 28
-    static let gap: CGFloat = Layout.medium
     static var contentWidth: CGFloat { pageSize.width - 2 * margin }
     static var contentHeight: CGFloat { pageSize.height - 2 * margin - footerHeight }
 
-    /// A block that is never split across pages.
-    enum Block {
+    /// One line of the table, measured on its own: lines stack with no spacing, so their heights add up.
+    enum Line {
         case header
-        case meal(ShareSummary.Section, [ShareDish], showsTitle: Bool)
-    }
+        case meal(ShareSummary.Section)
+        case dish(ShareRow)
+        case ingredient(ShareRow)
 
-    @ViewBuilder static func view(_ block: Block, _ summary: ShareSummary) -> some View {
-        switch block {
-        case .header:
-            ShareHeaderView(summary: summary, fill: Theme.paper)
-        case let .meal(section, dishes, showsTitle):
-            ShareMealView(section: section, dishes: dishes, showsTitle: showsTitle, fill: Theme.paper)
+        var kind: PrintLine.Kind {
+            switch self {
+            case .header: .header
+            case .meal: .meal
+            case .dish: .dish
+            case .ingredient: .ingredient
+            }
         }
     }
 
-    private static func height(_ block: Block, _ summary: ShareSummary) -> Double {
-        let renderer = ImageRenderer(content: view(block, summary).frame(width: contentWidth).shareDocument(.xSmall))
+    struct Placed {
+        let line: Line
+        let continued: Bool
+    }
+
+    @ViewBuilder static func view(_ line: Line, _ summary: ShareSummary, continued: Bool = false) -> some View {
+        switch line {
+        case .header:
+            SharePrintHeader(summary: summary)
+        case .meal(let section):
+            ShareMealRow(section: section, continued: continued)
+                .padding(.top, Layout.medium)
+                .padding(.bottom, Layout.xSmall)
+                .overlay(alignment: .bottom) { Theme.ink.opacity(0.25).frame(height: 0.5) }
+        case .dish(let row):
+            ShareDishRow(row: row, continued: continued)
+                .padding(.vertical, Layout.xSmall)
+        case .ingredient(let row):
+            ShareIngredientRow(row: row)
+                .padding(.vertical, 1)
+                .padding(.bottom, 1)
+        }
+    }
+
+    /// Column labels and their rule, at the top of each page's table.
+    static var labels: some View {
+        VStack(spacing: Layout.xSmall) {
+            ShareColumnLabels()
+            Theme.ink.opacity(0.25).frame(height: 0.5)
+        }
+    }
+
+    private static func height(_ content: some View) -> Double {
+        let renderer = ImageRenderer(content: content.frame(width: contentWidth).shareDocument(.xSmall))
         renderer.proposedSize = ProposedViewSize(width: contentWidth, height: nil)
         var height = 0.0
         renderer.render { size, _ in height = size.height }
         return height
     }
 
-    /// Blocks grouped by page. A meal taller than a page is split between dishes, its title on the first part.
-    static func pages(_ summary: ShareSummary, detail: ShareDetail) -> [[Block]] {
-        var blocks: [Block] = [.header]
+    /// Lines grouped by page; see `ShareSummary.printPages` for where pages break.
+    static func pages(_ summary: ShareSummary, detail: ShareDetail) -> [[Placed]] {
+        var lines: [Line] = [.header]
         for section in summary.sections {
-            let dishes = section.dishes(detail)
-            let whole = Block.meal(section, dishes, showsTitle: true)
-            guard height(whole, summary) > contentHeight else {
-                blocks.append(whole)
-                continue
-            }
-            // Each dish measured as its own panel: the sum overestimates a chunk, so a chunk always fits.
-            // shortcut: a single dish taller than a page is clipped, split its ingredients if that ever happens.
-            let heights = dishes.indices.map { height(.meal(section, [dishes[$0]], showsTitle: $0 == 0), summary) }
-            for chunk in ShareSummary.pages(heights: heights, pageHeight: contentHeight, spacing: 0) {
-                blocks.append(.meal(section, chunk.map { dishes[$0] }, showsTitle: chunk.first == 0))
+            lines.append(.meal(section))
+            for dish in section.dishes(detail) {
+                lines.append(.dish(dish.row))
+                lines += dish.ingredients.map(Line.ingredient)
             }
         }
-        let heights = blocks.map { height($0, summary) }
-        return ShareSummary.pages(heights: heights, pageHeight: contentHeight, spacing: gap)
-            .map { $0.map { blocks[$0] } }
+        let measured = lines.map { line in
+            let carries = line.kind == .meal || line.kind == .dish
+            return PrintLine(
+                kind: line.kind,
+                height: height(view(line, summary)),
+                continuedHeight: carries ? height(view(line, summary, continued: true)) : 0
+            )
+        }
+        return ShareSummary.printPages(measured, pageHeight: contentHeight - height(labels))
+            .map { $0.map { Placed(line: lines[$0.line], continued: $0.continued) } }
     }
 
-    static func write(_ pages: [[Block]], summary: ShareSummary) throws -> URL {
+    static func write(_ pages: [[Placed]], summary: ShareSummary) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: summary.fileName(extension: "pdf"))
         var box = CGRect(origin: .zero, size: pageSize)
-        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { throw ShareCardImage.RenderFailed() }
+        let info = [
+            kCGPDFContextTitle as String: "Steak · \(summary.dateText(alwaysYear: true))",
+            kCGPDFContextCreator as String: "Steak",
+        ] as CFDictionary
+        guard let context = CGContext(url as CFURL, mediaBox: &box, info) else { throw ShareCardImage.RenderFailed() }
         for index in pages.indices {
-            let renderer = ImageRenderer(content: SharePDFPage(summary: summary, blocks: pages[index], number: index + 1, count: pages.count))
+            let renderer = ImageRenderer(content: SharePDFPage(summary: summary, lines: pages[index], number: index + 1, count: pages.count))
             renderer.render { _, draw in
                 context.beginPDFPage(nil)
                 draw(context)
@@ -357,20 +484,61 @@ struct ShareCardImage: Transferable {
     }
 }
 
+/// "steak.", the date, one summary line, the note on dishes left out.
+private struct SharePrintHeader: View {
+    let summary: ShareSummary
+
+    private var totals: Text {
+        let kcal = Text("\(summary.calories.kcalText) kcal").bold()
+        let goal = summary.scope == .day ? " · obiettivo \(Double(summary.goal).kcalText)" : ""
+        let macros = " · P \(summary.protein.gramsText) g · C \(summary.carbs.gramsText) g · G \(summary.fat.gramsText) g"
+        return Text("\(kcal)\(goal)\(macros)")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Layout.xSmall) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("steak.")
+                    .font(.steakNumber(.headline, weight: .black))
+                    .foregroundStyle(Color.steakTint)
+                Spacer()
+                if let meal = summary.mealLabel {
+                    Text(meal)
+                        .font(.steak(.subheadline))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            Text(summary.dateText(alwaysYear: true))
+                .font(.steak(.title2, weight: .bold))
+            totals
+                .font(.steak(.subheadline))
+                .monospacedDigit()
+            ShareOmittedNote(summary: summary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, Layout.large)
+    }
+}
+
 struct SharePDFPage: View {
     let summary: ShareSummary
-    let blocks: [SharePDF.Block]
+    let lines: [SharePDF.Placed]
     let number: Int
     let count: Int
 
     var body: some View {
+        let isHeader: (SharePDF.Placed) -> Bool = { if case .header = $0.line { true } else { false } }
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: SharePDF.gap) {
-                ForEach(blocks.indices, id: \.self) { SharePDF.view(blocks[$0], summary) }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lines.filter(isHeader).enumerated()), id: \.offset) { _, placed in SharePDF.view(placed.line, summary) }
+                SharePDF.labels
+                ForEach(Array(lines.filter { !isHeader($0) }.enumerated()), id: \.offset) { _, placed in
+                    SharePDF.view(placed.line, summary, continued: placed.continued)
+                }
             }
             .frame(width: SharePDF.contentWidth, height: SharePDF.contentHeight, alignment: .top)
             HStack {
-                Text("steak. · \(summary.dateText)")
+                Text("steak. · \(summary.dateText(alwaysYear: true))")
                 Spacer()
                 Text("Pagina \(number) di \(count)")
                     .monospacedDigit()

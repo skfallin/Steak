@@ -96,20 +96,23 @@ Testi nati durante l'implementazione. Dove esisteva già un testo equivalente si
 | `export.level` | Livello | Intestazione della sezione con il selettore segmentato. VoiceOver: «Livello, intestazione». |
 | `export.level.simple` | Semplice | Segmento. VoiceOver: «Semplice, pulsante, 1 di 2» (+ «selezionato»). |
 | `export.level.detailed` | Dettagliata | Segmento. VoiceOver: «Dettagliata, pulsante, 2 di 2». |
-| `export.level.simpleFooter` | Un rigo per piatto: porzione, kcal e macro. | Nota sotto il selettore con Semplice. Max 50 caratteri. VoiceOver: letta come testo. |
-| `export.level.detailedFooter` | Aggiunge gli ingredienti dei piatti analizzati da foto. | Nota sotto il selettore con Dettagliata. Max 60 caratteri. |
+| `export.level.simpleFooter` | Una riga per piatto: porzione, kcal e macro. | Nota sotto il selettore con Semplice, in footnote grigio. Max 50 caratteri. VoiceOver: letta come testo. |
+| `export.level.detailedFooter` | Aggiunge gli ingredienti dei piatti fotografati, con i loro valori. | Nota sotto il selettore con Dettagliata, in footnote grigio. Max 70 caratteri. |
 | `export.format` | Formato | Intestazione della sezione. VoiceOver: «Formato, intestazione». |
 | `export.format.image` | Immagine | Segmento. Un'unica immagine verticale (PNG). VoiceOver: «Immagine, pulsante, 1 di 2». |
 | `export.format.pdf` | PDF | Segmento. A4 verticale. VoiceOver: «P D F, pulsante, 2 di 2». |
 | `export.preview` | Anteprima | Intestazione della sezione anteprima. |
-| `export.previewA11y` | Anteprima. {Immagine \| PDF di {n} pagine}, {livello}, {tutta la giornata \| pasto} di {data} | Solo VoiceOver: etichetta unica dell'anteprima (le immagini sono un solo elemento). Es. «Anteprima. PDF di 3 pagine, dettagliata, tutta la giornata di Domenica 13 dicembre». |
+| `export.previewA11y` | Anteprima: {Immagine \| PDF di {n} pagine}, {livello}, {giornata \| pasto} di {data} | Solo VoiceOver: etichetta unica dell'anteprima (le immagini sono un solo elemento). Data tutta minuscola. Es. «Anteprima: PDF di 2 pagine, dettagliata, giornata di domenica 13 dicembre». |
 | `export.loading` | Preparo l'anteprima | Sotto lo spinner mentre l'anteprima si genera (di solito meno di un secondo). VoiceOver: «Preparo l'anteprima, in corso». |
 | `export.errorTitle` | Esportazione non riuscita | Titolo dello stato di errore al posto dell'anteprima; il pulsante Condividi resta disattivato. |
-| `export.errorBody` | Prova con l'altro formato o con meno piatti. | Descrizione dello stato di errore. Max 50 caratteri. |
-| `export.share` | Condividi | Pulsante in alto a destra (icona condivisione); apre il foglio di sistema. Se l'anteprima non è pronta: VoiceOver «Condividi, Non disponibile». |
+| `export.errorBody` | Riprova, oppure scegli l'altro formato. | Descrizione dello stato di errore. Max 50 caratteri. |
+| `export.share` | Condividi | Pulsante in alto a destra (icona condivisione); apre il foglio di sistema. Se l'anteprima non è pronta è un pulsante disattivato (VoiceOver «Condividi, pulsante, attenuato»). |
 | `export.done` | Fine | Pulsante in alto a sinistra, chiude il foglio. |
 | `export.goal` | Obiettivo {goal} kcal | Nell'intestazione del documento, accanto al totale kcal, solo per la giornata intera. |
-| `export.columns` | kcal · P · C · G | Etichette delle colonne numeriche di ogni pasto, allineate a destra; P/C/G nei colori dei macro. Il documento esportato non è letto da VoiceOver. |
+| `export.columns` | kcal · P · C · G | Etichette delle colonne numeriche, allineate a destra; P/C/G nei colori dei macro. Nell'immagine in cima a ogni pasto, nel PDF in cima alla tabella di ogni pagina. Sotto, la riga del pasto porta i subtotali nelle stesse colonne. Valori in grammi interi. Il documento esportato non è letto da VoiceOver. |
 | `export.imageFooter` | steak. · il mio diario delle calorie | Piè di pagina dell'immagine esportata. |
-| `export.pdfFooter` | steak. · {data} — Pagina {n} di {totale} | Piè di pagina di ogni pagina PDF: data a sinistra, numero di pagina a destra. |
+| `export.pdfFooter` | steak. · {data con anno} — Pagina {n} di {totale} | Piè di pagina di ogni pagina PDF: data a sinistra (sempre con l'anno), numero di pagina a destra. |
+| `export.omitted` | {n} piatti non inclusi: la stima non è pronta. | Una riga grigia sotto l'intestazione del documento e come nota della sezione Anteprima, solo se ci sono piatti da foto in analisi, non riusciti o in attesa di un dettaglio (esclusi da righe e totali). Singolare: «1 piatto non incluso: la stima non è pronta.» Max 50 caratteri. |
+| `export.continued` | {pasto \| piatto} (segue) | PDF: riga in cima alla pagina quando un pasto, o gli ingredienti di un piatto, continuano dalla pagina prima. Senza numeri. Es. «Pranzo (segue)». |
+| `export.pdfTotals` | {kcal} kcal · obiettivo {goal} · P {p} g · C {c} g · G {g} g | PDF: riga unica sotto la data, kcal in grassetto. «· obiettivo …» solo per la giornata intera. |
 | `export.fileName` | Steak {gg-mm-aaaa}[ {pasto}].{png \| pdf} | Nome del file condiviso, es. «Steak 13-12-2026.pdf», «Steak 13-12-2026 Cena.png». |
