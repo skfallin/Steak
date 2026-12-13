@@ -116,7 +116,6 @@ struct MainTabView: View {
                 .tag(AppTab.profile)
         }
         .tint(.steakTint)
-        .scrollEdgeEffectHidden(true, for: .bottom)
         .overlay(alignment: .bottom) {
             // Sits above the floating tab bar; only the capsule itself takes touches.
             ToastOverlay().padding(.bottom, 72)

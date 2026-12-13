@@ -177,22 +177,26 @@ struct ShareCard: View {
     }
 }
 
-/// Image handed to the system share sheet.
-struct ShareImage: Identifiable {
-    let id = UUID()
-    let image: UIImage
-}
+/// The share card as PNG. Holds only what the card shows and renders it when the share sheet asks for the data.
+struct ShareCardImage: Transferable {
+    let summary: ShareSummary
 
-struct ShareSheet: UIViewControllerRepresentable {
-    let image: UIImage
-    /// Called when the user saved, sent or cancelled, so the host can close the sheet.
-    let onFinish: () -> Void
+    struct RenderFailed: Error {}
 
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, _ in onFinish() }
-        return controller
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { image in
+            try await image.pngData()
+        }
     }
 
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    @MainActor
+    private func pngData() throws -> Data {
+        // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
+        for scale in [3.0, 2.0, 1.0] {
+            let renderer = ImageRenderer(content: ShareCard(summary: summary))
+            renderer.scale = scale
+            if let data = renderer.uiImage?.pngData() { return data }
+        }
+        throw RenderFailed()
+    }
 }

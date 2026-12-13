@@ -3,6 +3,7 @@ import SwiftData
 
 struct ProfileView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(ToastCenter.self) private var toast
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @Query private var profiles: [UserProfile]
 
@@ -305,18 +306,25 @@ struct ProfileView: View {
     }
 
     private func wipeEntries() {
+        dismissPendingUndo()
         saveChangesOrRollback {
             try modelContext.delete(model: FoodEntry.self)
         }
     }
 
     private func resetAll() {
+        dismissPendingUndo()
         saveChangesOrRollback {
             try modelContext.delete(model: FoodEntry.self)
             for p in profiles {
                 modelContext.delete(p)
             }
         }
+    }
+
+    /// A pending "Annulla" must not bring back an entry the user just wiped.
+    private func dismissPendingUndo() {
+        if let id = toast.current?.id { toast.dismiss(id: id) }
     }
 
     private func saveChangesOrRollback(_ changes: () throws -> Void) {

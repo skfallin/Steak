@@ -4,11 +4,66 @@ import SwiftData
 struct HomeView: View {
     let onAddTapped: () -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var lastActive = Date.now
+    @State private var isPickingDay = false
+
+    private var isShowingToday: Bool { Calendar.current.isDateInToday(selectedDay) }
+
     var body: some View {
         NavigationStack {
-            DiaryList(day: Calendar.current.startOfDay(for: .now), onAddTapped: onAddTapped)
-                .toolbar(.hidden, for: .navigationBar)
+            DiaryList(day: selectedDay, onAddTapped: onAddTapped)
+                .navigationTitle("steak.")
+                .navigationBarTitleDisplayMode(.large)
+                .navigationSubtitle(DayNavigation.subtitle(for: selectedDay))
+                .toolbar {
+                    if !isShowingToday {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Oggi") { selectedDay = Calendar.current.startOfDay(for: .now) }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Scegli il giorno", systemImage: "calendar") { isPickingDay = true }
+                            .popover(isPresented: $isPickingDay) { dayPicker }
+                    }
+                }
         }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                selectedDay = DayNavigation.dayAfterBecomingActive(selected: selectedDay, lastActive: lastActive)
+            case .background:
+                lastActive = .now
+            default:
+                break
+            }
+        }
+        // Midnight in the foreground: whoever was on "today" moves to the new today.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            selectedDay = DayNavigation.dayAfterBecomingActive(selected: selectedDay, lastActive: .now.addingTimeInterval(-60))
+        }
+    }
+
+    private var dayPicker: some View {
+        DatePicker(
+            "Scegli il giorno",
+            selection: Binding(
+                get: { selectedDay },
+                set: {
+                    selectedDay = Calendar.current.startOfDay(for: $0)
+                    isPickingDay = false
+                }
+            ),
+            in: ...Date.now,
+            displayedComponents: .date
+        )
+        .datePickerStyle(.graphical)
+        .labelsHidden()
+        .environment(\.locale, Locale(identifier: "it_IT"))
+        .padding()
+        .frame(minWidth: 320)
+        .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -26,10 +81,6 @@ private struct DiaryList: View {
 
     @State private var persistenceFailure: PersistenceFailure?
     @State private var entryBeingEdited: FoodEntry?
-    @State private var isChoosingExport = false
-    @State private var sharedImage: ShareImage?
-    @State private var exportFailed = false
-    @ScaledMetric(relativeTo: .headline) private var exportButtonSize = 44
 
     init(day: Date, onAddTapped: @escaping () -> Void) {
         self.day = day
@@ -51,7 +102,6 @@ private struct DiaryList: View {
 
         List {
             VStack(alignment: .leading, spacing: Layout.xxLarge) {
-                dailyHeader
                 ringCard(summary)
                 macroCard(summary)
                 if entries.isEmpty {
@@ -103,49 +153,21 @@ private struct DiaryList: View {
         .sheet(item: $entryBeingEdited) { entry in
             EditFoodEntrySheet(entry: entry)
         }
-        .confirmationDialog("Cosa vuoi esportare?", isPresented: $isChoosingExport, titleVisibility: .visible) {
-            Button("Tutta la giornata") { export(.day) }
-            ForEach(summary.sections, id: \.meal) { section in
-                Button(section.meal.label) { export(.meal(section.meal)) }
+        .toolbar {
+            if !entries.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Condividi", systemImage: "square.and.arrow.up") {
+                        shareLink("Tutta la giornata", systemImage: "fork.knife", scope: .day)
+                        ForEach(summary.sections, id: \.meal) { section in
+                            shareLink(section.meal.label, systemImage: section.meal.icon, scope: .meal(section.meal))
+                        }
+                    }
+                }
             }
-            Button("Annulla", role: .cancel) {}
-        }
-        .sheet(item: $sharedImage) { shared in
-            ShareSheet(image: shared.image) { sharedImage = nil }
-        }
-        .alert("Esportazione non riuscita", isPresented: $exportFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Non è stato possibile creare l'immagine. Prova a esportare un solo pasto.")
         }
     }
 
     // MARK: - Summary
-
-    private var dailyHeader: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("steak.")
-                    .font(.steakNumber(.largeTitle))
-                    .foregroundStyle(Color.steakTint)
-                Text(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            if !entries.isEmpty {
-                Button { isChoosingExport = true } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(Color.steakTint)
-                        .frame(width: exportButtonSize, height: exportButtonSize)
-                        .steakPanel(radius: exportButtonSize / 2)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Esporta come immagine")
-            }
-        }
-    }
 
     private func ringCard(_ summary: ShareSummary) -> some View {
         VStack(alignment: .leading, spacing: Layout.medium) {
@@ -275,18 +297,12 @@ private struct DiaryList: View {
 
     // MARK: - Actions
 
-    private func export(_ scope: ShareScope) {
-        let summary = ShareSummary(entries: entries, date: day, scope: scope, goal: goal)
-        // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
-        for scale in [3.0, 2.0, 1.0] {
-            let renderer = ImageRenderer(content: ShareCard(summary: summary))
-            renderer.scale = scale
-            if let image = renderer.uiImage {
-                sharedImage = ShareImage(image: image)
-                return
-            }
+    /// Builds only the summary: the PNG is rendered when the share sheet asks for it.
+    private func shareLink(_ title: String, systemImage: String, scope: ShareScope) -> some View {
+        let image = ShareCardImage(summary: ShareSummary(entries: entries, date: day, scope: scope, goal: goal))
+        return ShareLink(item: image, preview: SharePreview(title, image: image)) {
+            Label(title, systemImage: systemImage)
         }
-        exportFailed = true
     }
 
     private func delete(_ entry: FoodEntry) {
