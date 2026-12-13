@@ -45,6 +45,9 @@ Oggi Steak lo usa solo l'utente, ma il codice è pubblico su GitHub: altri devon
 - Nessuna dipendenza nuova. Swift non ha un SDK Anthropic ufficiale, quindi si usa HTTP diretto (`URLSession`) verso `POST https://api.anthropic.com/v1/messages`. Forme e parametri si prendono dalla documentazione ufficiale, senza andare a memoria.
 - La chiave API vive nel Keychain, non in `UserDefaults`, in SwiftData o nei log.
 - Le Notifiche Time Sensitive richiedono la capability `com.apple.developer.usernotifications.time-sensitive`.
+  - Se il team di firma non la può includere, la notifica "serve un dettaglio" diventa una notifica normale con livello attivo e la card in Home resta.
+  - L'app deve funzionare senza la capability, senza crash né errori di firma per chi compila dal repo.
+  - `URLSession` in background va provata su un iPhone vero.
 
 ## Approccio scelto: ibrido (l'AI stima, l'app calcola)
 
@@ -149,10 +152,19 @@ L'app applica il risultato e ricalcola i totali. Se il modello viola il contratt
   - Output strutturato con JSON schema (structured outputs). Forma e parametri esatti si verificano sulla documentazione corrente.
   - Modello predefinito **`claude-sonnet-5-5`**, alternativa economica **`claude-haiku-5-5`**, selezionabile.
   - Costo indicativo: circa $0,02 ad analisi con Sonnet e circa $0,001 con Haiku. L'utente usa i $100 al mese di crediti API inclusi nel piano Max.
+  - **La chiave è una normale API key della Claude Console**, inviata nell'header `x-api-key`. Non è un token OAuth dell'abbonamento.
+  - I crediti Max (verificato sulla pagina ufficiale "API credits for subscribers") si attivano da claude.ai → Impostazioni → Fatturazione → "API credits", collegando un'organizzazione Console. Coprono l'API, scadono a ogni ciclo e, quando finiscono, le richieste si fermano senza addebiti.
+  - Nel README va consigliato un limite di spesa per workspace.
 - **Compatibile OpenAI:**
   - `POST {baseURL}/chat/completions` con l'immagine come data URI.
   - `response_format` con JSON schema quando supportato. Altrimenti si estrae e si valida il JSON dal testo.
-  - URL base e nome del modello li sceglie l'utente.
+  - URL base e nome del modello li sceglie l'utente. **Per questo provider la chiave è facoltativa**, perché un Ollama o un LM Studio locale non la richiede.
+  - **Rete locale** (*scelta dell'orchestratore*, deriva da "uno può usare un modello locale suo"):
+    - HTTP in chiaro è permesso **solo** verso indirizzi locali, tramite `NSAllowsLocalNetworking` in ATS. Coperti: IP, `.local`, host senza dominio, per esempio `http://192.168.1.20:11434`.
+    - Ogni altro URL deve essere HTTPS: ATS resta attivo per tutto il resto.
+    - Va aggiunto `NSLocalNetworkUsageDescription`.
+    - Se l'utente nega il permesso di rete locale: messaggio chiaro con link alle Impostazioni.
+    - `qa-security` deve controllare questa eccezione.
 - **Validazione all'arrivo** (è il confine di fiducia). Grammi e valori per 100 g devono essere numeri finiti, ≥ 0 e plausibili (per esempio kcal per 100 g ≤ 900). Il nome non può essere vuoto. Una risposta non valida è un errore, non un dato.
 - **Immagine.** JPEG compresso, circa 200-300 KB. Il lato lungo è ridimensionato al massimo che il provider usa senza riscalare: valore da documentazione. È lo stesso file salvato in locale.
 

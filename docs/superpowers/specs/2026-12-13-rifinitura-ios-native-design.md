@@ -20,7 +20,7 @@ Un audit statico del codice (frontend-review, 2026-12-13) ha trovato 22 problemi
 
 - Nessun rifacimento dell'identità visiva. Restano i colori, la tipografia (Space Grotesk + SF Pro Rounded), le card piatte, i contorni bordeaux e `Font.steakNumber` per ogni kcal (`Documentation/UI/Design.md`).
 - Niente iPad e niente landscape: l'app è solo iPhone e solo verticale.
-- Nessuna funzione nuova oltre a quelle elencate: navigazione tra i giorni, toast con Annulla, ricerca mentre si digita.
+- Nessuna funzione nuova oltre a quelle elencate: navigazione tra i giorni, toast con Annulla, campo "Giorno" nella modifica.
 - Nessuna nuova dipendenza.
 
 ## Anti-obiettivi
@@ -39,24 +39,36 @@ Un audit statico del codice (frontend-review, 2026-12-13) ha trovato 22 problemi
 ## Decisioni prese con l'utente
 
 1. **Intestazioni.** Home e Aggiungi passano alla navigation bar nativa con large title in Space Grotesk, che collassa allo scroll. L'aspetto è già configurato in `SteakApp.init`. "steak." diventa il titolo della Home. Il pulsante di condivisione va in toolbar. Il Profilo usa già questo schema.
+   - *Scelta dell'orchestratore:* la data del giorno mostrato va in `.navigationSubtitle` (es. "Oggi, 13 dicembre"; "Ieri"; "Sabato 12 dicembre").
+   - L'illustrazione `SteakIllustration` resta visibile nella Home. Dove metterla lo decide `frontend-design`, per esempio nella prima sezione accanto all'anello.
 2. **Swipe del diario.** Si passa a `List` + `.swipeActions`, con full-swipe per eliminare, un toast "Eliminato · Annulla" e un `.contextMenu`. Toccare la riga apre la modifica.
-3. **Ricerca.** Il pannello custom a due ancore (`AddView.swift` ~417-433, `SearchPanelAnchors`) viene sostituito dalla ricerca nativa iOS 26: `.searchable` e `.searchToolbarBehavior(.minimize)`, con la camera come sfondo e i risultati mostrati quando `isSearching` è vero. La ricerca parte mentre si digita, con debounce di circa 300 ms. Invio resta valido.
+3. **Ricerca.** Il pannello custom a due ancore (`AddView.swift` ~417-433, `SearchPanelAnchors`) viene sostituito dalla ricerca nativa iOS 26: `.searchable` e `.searchToolbarBehavior(.minimize)`, con la camera come sfondo e i risultati mostrati quando `isSearching` è vero.
+   - *Scelta dell'orchestratore:* la ricerca parte **all'invio** (tasto "Cerca"), non mentre si digita.
+   - Il motivo: Open Food Facts permette 10 ricerche al minuto e `OFFSearchRateLimiter` ne lascia passare una ogni 6 s. Con la ricerca mentre si digita, le correzioni resterebbero in attesa fino a 6 s.
+   - Il campo usa `.submitLabel(.search)`, così l'invio è evidente.
 4. **Onboarding da 8 a 4 passi:**
    - benvenuto;
-   - "Su di te": sesso, età, peso e altezza in un unico form;
+   - "Su di te": nome facoltativo in cima, poi sesso, età, peso e altezza in un unico form;
    - attività e obiettivo;
    - piano.
 
-   Il nome diventa facoltativo. Il Profilo ha già il fallback "Il tuo profilo".
+   Il nome diventa facoltativo. Il Profilo ha già il fallback "Il tuo profilo". `canContinue` non lo richiede più.
 5. **Pulsanti "sticker".** `SteakButtonStyle` (contorno e ombra offset) resta solo sulle azioni primarie. Toolbar, swipe e barre usano lo stile di sistema.
 6. **La tab "Aggiungi" resta una tab.** Ospiterà anche "Foto al piatto".
 7. **Navigazione tra i giorni nel Diario.**
-   - Toccando il titolo, o un pulsante data in toolbar, si apre un calendario: `DatePicker(.graphical)` in popover o sheet.
+   - Un pulsante calendario in toolbar apre un `DatePicker(.graphical)` in popover o sheet. Il large title nativo non è toccabile, quindi niente "tocca il titolo".
    - Quando non si è su oggi compare un pulsante "Oggi".
    - Il diario mostra il giorno scelto. Anello e totali si riferiscono a quel giorno.
    - È necessaria alla funzione foto: le foto importate dal rullino finiscono nel giorno in cui sono state scattate.
    - Il giorno scelto torna a "oggi" quando l'app torna attiva dopo mezzanotte, a meno che l'utente non stia guardando un altro giorno di proposito: scelta del builder.
+   - *Scelta dell'orchestratore:* ciò che si aggiunge dalla tab Aggiungi (barcode, ricerca, manuale) va **sempre su oggi**, anche se il Diario mostra un altro giorno. Così si evita di registrare per sbaglio su un giorno sbagliato.
+   - Per spostare una voce su un altro giorno, la sheet di modifica guadagna una riga "Giorno" (`DatePicker` compatto). Il giorno selezionato resta uno stato della Home e non serve condividerlo con l'app.
 8. **Ordine.** Prima questo progetto, nei blocchi A→D; poi la funzione foto.
+9. **Branch e merge** (*scelta dell'orchestratore*).
+   - Un branch `feat/rifinitura-ios` da `main`, con un commit (o più) per blocco.
+   - `frontend-review` dopo ogni blocco, un solo `qa-security` e un solo merge su `main` alla fine di D.
+   - Non serve che ogni blocco sia rilasciabile da solo, ma ogni blocco deve compilare e passare i test.
+   - La funzione foto parte da `main` dopo questo merge.
 
 ## Lavoro, per blocchi
 
@@ -122,6 +134,7 @@ Riferimenti: percorsi relativi a `Steak/`. I numeri di riga sono quelli dell'aud
   - Errore: icona, messaggio e "Riprova".
   - Caricamento visibile anche se ci sono risultati vecchi.
   - Lookup barcode annullabile.
+  - Se una ricerca è in attesa del rate limiter, lo stato lo dice ("Ancora un attimo…") invece di sembrare bloccato.
   - Nel campo di ricerca, autocorrezione e maiuscole disattivate.
 - **Scanner.**
   - Togliere la doppia guida (`ScannerView.swift:27` `isGuidanceEnabled` oppure la nostra `Label`, una delle due).
