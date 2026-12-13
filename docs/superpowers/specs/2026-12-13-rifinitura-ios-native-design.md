@@ -1,6 +1,6 @@
 # Steak: rifinitura iOS-native — design
 
-Data: 2026-12-13 · Stato: in approvazione · Viene **prima** di `2026-12-13-foto-al-piatto-design.md`.
+Data: 2026-12-13 · Stato: approvato · Viene **prima** di `2026-12-13-foto-al-piatto-design.md`.
 
 ## Intento
 

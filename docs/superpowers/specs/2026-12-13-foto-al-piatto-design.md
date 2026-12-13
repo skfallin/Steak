@@ -1,6 +1,6 @@
 # Steak: Foto al piatto — design
 
-Data: 2026-12-13 · Stato: in approvazione · Viene **dopo** `2026-12-13-rifinitura-ios-native-design.md`, di cui riusa riga del diario, sheet, NumericField, toast e navigazione tra i giorni.
+Data: 2026-12-13 · Stato: approvato · Viene **dopo** `2026-12-13-rifinitura-ios-native-design.md`, di cui riusa riga del diario, sheet, NumericField, toast e navigazione tra i giorni.
 
 ## Intento
 
@@ -44,8 +44,8 @@ Oggi Steak lo usa solo l'utente, ma il codice è pubblico su GitHub: altri devon
 - **Migrazione dati.** `SteakApp.swift` crea il `ModelContainer` con `fatalError` se fallisce, quindi una migrazione rotta fa crashare l'app e rischia di far perdere il diario. Ogni nuova proprietà su modelli esistenti deve essere opzionale o avere un default, in modo da passare per la migrazione leggera. In alternativa si introduce un `VersionedSchema` esplicito. Va verificato aprendo un database creato dalla versione attuale.
 - Nessuna dipendenza nuova. Swift non ha un SDK Anthropic ufficiale, quindi si usa HTTP diretto (`URLSession`) verso `POST https://api.anthropic.com/v1/messages`. Forme e parametri si prendono dalla documentazione ufficiale, senza andare a memoria.
 - La chiave API vive nel Keychain, non in `UserDefaults`, in SwiftData o nei log.
-- Le Notifiche Time Sensitive richiedono la capability `com.apple.developer.usernotifications.time-sensitive`.
-  - Se il team di firma non la può includere, la notifica "serve un dettaglio" diventa una notifica normale con livello attivo e la card in Home resta.
+- Le Notifiche Time Sensitive richiedono la capability `com.apple.developer.usernotifications.time-sensitive`. L'utente firma con un Apple Developer Program a pagamento, quindi la capability va attivata.
+  - Per chi compila dal repo con un team che non la può includere, la notifica "serve un dettaglio" diventa una notifica normale con livello attivo e la card in Home resta.
   - L'app deve funzionare senza la capability, senza crash né errori di firma per chi compila dal repo.
   - `URLSession` in background va provata su un iPhone vero.
 
