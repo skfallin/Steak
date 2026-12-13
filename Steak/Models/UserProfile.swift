@@ -76,7 +76,7 @@ enum UnitsSystem: String, CaseIterable, Identifiable, Codable {
     var label: String {
         switch self {
         case .metric: return "Metrico (kg · cm)"
-        case .imperial: return "Imperiale (lb · ft)"
+        case .imperial: return "Imperiale (lb · in)"
         }
     }
 }

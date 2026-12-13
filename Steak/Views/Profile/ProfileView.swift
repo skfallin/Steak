@@ -81,6 +81,7 @@ struct ProfileView: View {
         // The decimal pad has no return key; scrolling ends editing and commits.
         .scrollDismissesKeyboard(.immediately)
         .contentMargins(.top, Layout.small, for: .scrollContent)
+        .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
     }
 
     // MARK: - Sections
@@ -384,11 +385,6 @@ private struct UnitAwareNumberField: View {
                 prompt: ""
             )
             .focused($focused)
-            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
-                // Typing replaces the current value.
-                guard focused, let field = note.object as? UITextField else { return }
-                DispatchQueue.main.async { field.selectAll(nil) }
-            }
             if isInvalid, let invalidMessage {
                 Text(invalidMessage)
                     .font(.steak(.footnote))

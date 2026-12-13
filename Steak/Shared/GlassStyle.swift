@@ -13,6 +13,8 @@ enum Layout {
     static let mediumCornerRadius: CGFloat = 20
     static let largeCornerRadius: CGFloat = 28
     static let heroCornerRadius: CGFloat = 32
+    /// Extra bottom safe area so a focused row scrolls clear of the floating keyboard "Fine" button.
+    static let keyboardToolbarClearance: CGFloat = 56
 }
 
 struct AtmosphericBackground: View {

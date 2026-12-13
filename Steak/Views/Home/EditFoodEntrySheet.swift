@@ -133,6 +133,7 @@ struct EditFoodEntrySheet: View {
                 Group {
                     Section("Pasto") {
                         MealPicker(selection: $mealType)
+                            .labelsHidden() // the section header already says "Pasto"
                     }
 
                     Section {
@@ -145,6 +146,7 @@ struct EditFoodEntrySheet: View {
             }
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
+            .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
             .onAppear { if canEditGrams { isGramsFocused = true } }
             .navigationTitle("Modifica alimento")
             .navigationBarTitleDisplayMode(.inline)
@@ -155,6 +157,8 @@ struct EditFoodEntrySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Salva") { save() }
                         .font(.steak(.body, weight: .semibold))
+                        // The root ink foreground style turns off the system's disabled dimming.
+                        .foregroundStyle(Theme.ink.opacity(canSave ? 1 : 0.35))
                         .disabled(!canSave)
                 }
                 ToolbarItemGroup(placement: .keyboard) {

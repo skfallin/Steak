@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Form row for a number: label on the leading edge, field and unit on the trailing edge.
-/// Tapping anywhere on the row focuses the field. The value and suffix use the environment font,
+/// Tapping anywhere on the row focuses the field; gaining focus selects the whole value. The value and suffix use the environment font,
 /// the label stays in the body font. Focus chain and the keyboard "Fine" button belong to the caller
 /// (`.focused(_:equals:)`, `.submitLabel`, `.onSubmit`).
 struct NumericField: View {
@@ -53,6 +53,13 @@ struct NumericField: View {
         }
         .contentShape(.rect)
         .onTapGesture { isFocused = true }
+        .onChange(of: isFocused) { _, focused in
+            guard focused else { return }
+            // Typing replaces the value. Deferred: the tap that focused the field places the caret after this runs.
+            DispatchQueue.main.async {
+                UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+            }
+        }
     }
 
     private var spokenValue: String {

@@ -8,12 +8,20 @@ struct MealPicker: View {
 
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            picker.pickerStyle(.menu)
+            menu
         } else {
             ViewThatFits(in: .horizontal) {
                 picker.pickerStyle(.segmented)
-                picker.pickerStyle(.menu)
+                menu
             }
+        }
+    }
+
+    /// Outside a Form a menu picker shows only its value, so the label is drawn here.
+    /// Callers whose section header already says "Pasto" hide it with `.labelsHidden()`.
+    private var menu: some View {
+        LabeledContent("Pasto") {
+            picker.pickerStyle(.menu).labelsHidden()
         }
     }
 

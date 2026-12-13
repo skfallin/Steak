@@ -104,6 +104,7 @@ struct PortionPickerSheet: View {
                 .padding(20)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
             // Pinned so the action stays visible at the medium detent.
             .safeAreaInset(edge: .bottom) {
                 addButton

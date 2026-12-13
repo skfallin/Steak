@@ -92,6 +92,7 @@ struct ManualFoodForm: View {
 
                 Section("Pasto") {
                     MealPicker(selection: $mealType)
+                        .labelsHidden() // the section header already says "Pasto"
                 }
                 }
                 .listRowBackground(Theme.surface)
@@ -100,6 +101,7 @@ struct ManualFoodForm: View {
             .onSubmit(focusNext)
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
+            .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
             .onAppear { focus = .name }
             .navigationTitle("Nuovo alimento")
             .navigationBarTitleDisplayMode(.inline)
@@ -110,6 +112,8 @@ struct ManualFoodForm: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Aggiungi") { addEntry() }
                         .font(.steak(.body, weight: .semibold))
+                        // The root ink foreground style turns off the system's disabled dimming.
+                        .foregroundStyle(Theme.ink.opacity(draft == nil ? 0.35 : 1))
                         .disabled(draft == nil)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
