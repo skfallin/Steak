@@ -576,6 +576,15 @@ struct SearchResultRow: View {
             .steakPanel(radius: 16)
         }
         .buttonStyle(PressableRowStyle())
+        .accessibilityLabel(spokenLabel)
+    }
+
+    /// Units spelled out for VoiceOver, like `FoodEntry.accessibilityDescription`.
+    private var spokenLabel: String {
+        let kcal = product.kcalPer100g.map { "\($0.kcalText) chilocalorie per 100 grammi" } ?? ""
+        return [product.name, subtitle.replacingOccurrences(of: " · ", with: ", "), kcal]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 
     /// Brand and pack size tell apart results that share a name.

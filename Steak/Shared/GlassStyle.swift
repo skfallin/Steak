@@ -142,7 +142,7 @@ struct PressableRowStyle: ButtonStyle {
 
 struct SteakIllustration: View {
     var body: some View {
-        Image("SteakIllustration")
+        Image(decorative: "SteakIllustration")
             .renderingMode(.original)
             .resizable()
             .aspectRatio(contentMode: .fit)

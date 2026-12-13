@@ -14,6 +14,7 @@ struct NumericField: View {
     private let prompt: String
 
     @FocusState private var isFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(
         _ label: String,
@@ -37,6 +38,8 @@ struct NumericField: View {
                 TextField(label, text: $text, prompt: Text(prompt))
                     .keyboardType(keyboard)
                     .multilineTextAlignment(.trailing)
+                    // Side by side, the field is as wide as its value so a long label ("Obiettivo giornaliero") is not truncated; the row still focuses it on tap.
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
                     .focused($isFocused)
                     .accessibilityLabel(label)
                     .accessibilityValue(spokenValue)
