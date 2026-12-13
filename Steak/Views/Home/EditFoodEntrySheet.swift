@@ -16,6 +16,7 @@ struct EditFoodEntrySheet: View {
     @State private var mealType: MealType
     @State private var gramsText: String
     @State private var saveError: String?
+    @FocusState private var isGramsFocused: Bool
 
     init(entry: FoodEntry) {
         self.entry = entry
@@ -48,13 +49,7 @@ struct EditFoodEntrySheet: View {
         return "I grammi non si possono modificare perché i valori nutrizionali originali di questa voce non sono validi."
     }
 
-    private var grams: Double? {
-        let trimmed = gramsText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let value = Double(trimmed.replacingOccurrences(of: ",", with: ".")), value.isFinite else {
-            return nil
-        }
-        return value
-    }
+    private var grams: Double? { Units.parseDecimal(gramsText) }
 
     private var scaledNutrition: (calories: Double, protein: Double, carbs: Double, fat: Double)? {
         guard canEditGrams,
@@ -100,16 +95,8 @@ struct EditFoodEntrySheet: View {
 
                 Section("Quantità") {
                     if canEditGrams {
-                        HStack {
-                            Text("Grammi")
-                            Spacer()
-                            TextField("0", text: $gramsText)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 90)
-                            Text("g")
-                                .foregroundStyle(.secondary)
-                        }
+                        NumericField("Grammi", text: $gramsText, suffix: "g", spokenUnit: "grammi")
+                            .focused($isGramsFocused)
                     } else {
                         Text(gramsUnavailableMessage)
                             .foregroundStyle(.secondary)
@@ -139,6 +126,10 @@ struct EditFoodEntrySheet: View {
                     Button("Salva") { save() }
                         .font(.steak(.body, weight: .semibold))
                         .disabled(!canSave)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Fine") { isGramsFocused = false }
                 }
             }
         }

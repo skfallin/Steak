@@ -30,6 +30,10 @@ struct DiaryChecks {
 
         precondition(Units.parseDecimal("0,5") == 0.5 && Units.parseDecimal(" 12 \n") == 12)
         for bad in ["", "abc", "inf", "NaN", "1e309"] { precondition(Units.parseDecimal(bad) == nil, bad) }
+        for system in UnitsSystem.allCases { // the profile draft must read back as the saved value (no grouping: 1100 lb)
+            for kg in [72.5, 499.0] { precondition(abs(Units.parseWeightToKg(Units.editableWeight(kg: kg, system: system), system: system)! - kg) < 0.05) }
+            precondition(abs(Units.parseHeightToCm(Units.editableHeight(cm: 180, system: system), system: system)! - 180) < 0.2)
+        }
         print("Diary checks passed: day subtitle, range, midnight rule, snapshot round-trip, accessibility text, decimal parsing.")
     }
 }

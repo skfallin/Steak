@@ -11,6 +11,11 @@ struct ProfileView: View {
     @State private var showResetConfirm = false
     @State private var showWipeConfirm = false
     @State private var persistenceError: String?
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case name, height, weight, calorieGoal
+    }
 
     private var profile: UserProfile? { profiles.first }
 
@@ -33,9 +38,7 @@ struct ProfileView: View {
                 // Declared once here: one copy per number field would stack several "Fine" buttons.
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Fine") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
+                    Button("Fine") { focusedField = nil }
                     .font(.steak(.body, weight: .semibold))
                 }
             }
@@ -104,6 +107,7 @@ struct ProfileView: View {
                 Spacer()
                 TextField("Nome", text: persistedBinding(profile, keyPath: \.name))
                     .multilineTextAlignment(.trailing)
+                    .focused($focusedField, equals: .name)
             }
 
             Picker("Sesso", selection: persistedBinding(profile, keyPath: \.sex)) {
@@ -123,8 +127,9 @@ struct ProfileView: View {
 
             UnitAwareNumberField(
                 label: "Altezza",
-                value: profile.heightCm,
-                display: { Units.displayHeight(cm: $0, system: profile.units) },
+                current: Units.editableHeight(cm: profile.heightCm, system: profile.units),
+                suffix: profile.units == .metric ? "cm" : "in",
+                spokenUnit: profile.units == .metric ? "centimetri" : "pollici",
                 commit: { text in
                     if let cm = Units.parseHeightToCm(text, system: profile.units), (80..<260).contains(cm) {
                         updateProfile(profile, keyPath: \.heightCm, value: cm)
@@ -133,11 +138,13 @@ struct ProfileView: View {
                     return false
                 }
             )
+            .focused($focusedField, equals: .height)
 
             UnitAwareNumberField(
                 label: "Peso",
-                value: profile.weightKg,
-                display: { Units.displayWeight(kg: $0, system: profile.units) },
+                current: Units.editableWeight(kg: profile.weightKg, system: profile.units),
+                suffix: profile.units == .metric ? "kg" : "lb",
+                spokenUnit: profile.units == .metric ? "chilogrammi" : "libbre",
                 commit: { text in
                     if let kg = Units.parseWeightToKg(text, system: profile.units), (25..<500).contains(kg) {
                         updateProfile(profile, keyPath: \.weightKg, value: kg)
@@ -146,6 +153,7 @@ struct ProfileView: View {
                     return false
                 }
             )
+            .focused($focusedField, equals: .weight)
         }
     }
 
@@ -183,14 +191,11 @@ struct ProfileView: View {
             if let manual = profile.manualCalorieGoal {
                 UnitAwareNumberField(
                     label: "Obiettivo giornaliero",
-                    value: Double(manual),
-                    display: { "\(Int($0))" },
-                    prefill: { "\(Int($0))" },
+                    current: "\(manual)",
                     keyboard: .numberPad,
                     suffix: "kcal",
                     spokenUnit: "chilocalorie",
                     invalidMessage: "Inserisci un valore tra 1000 e 6000 kcal",
-                    font: .steakNumber(.body, weight: .semibold),
                     commit: { text in
                         guard profile.manualCalorieGoal != nil, // the toggle may have just been switched off
                               let kcal = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -199,6 +204,8 @@ struct ProfileView: View {
                         return true
                     }
                 )
+                .font(.steakNumber(.body, weight: .semibold))
+                .focused($focusedField, equals: .calorieGoal)
             } else {
                 LabeledContent("Obiettivo giornaliero") {
                     Text("\(profile.dailyCalorieGoal) kcal")
@@ -347,53 +354,40 @@ struct ProfileView: View {
     }
 }
 
-/// Numeric field showing the current value in the user's units. Tapping it selects the value
-/// (kcal: `prefill`) or clears it (height/weight); the typed value is committed when the field loses focus,
-/// when "Fine" is tapped, or when the view disappears. `commit` returns whether the value was accepted.
+/// Profile number field. The draft starts from the current value in the user's units; the typed value
+/// is committed when the field loses focus or the view disappears. `commit` returns whether it was accepted.
 private struct UnitAwareNumberField: View {
     let label: String
-    let value: Double
-    let display: (Double) -> String
-    /// Editable text for the current value, when it can be typed back as is (no unit in it).
-    var prefill: ((Double) -> String)?
+    /// Editable text for the saved value, without the unit.
+    let current: String
     var keyboard: UIKeyboardType = .decimalPad
     var suffix = ""
     /// Spoken after the value by VoiceOver, e.g. "chilocalorie".
     var spokenUnit = ""
     /// Shown under the field when `commit` rejects the typed value.
     var invalidMessage: String?
-    var font: Font = .steak(.body)
     let commit: (String) -> Bool
 
-    @State private var draft = ""
+    /// `nil` shows `current`, so a value saved elsewhere (or a units switch) is never hidden by a stale draft.
+    @State private var draft: String?
     @State private var isInvalid = false
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.xSmall) {
-            LabeledContent {
-                HStack(spacing: Layout.xSmall) {
-                    TextField("", text: $draft, prompt: Text(display(value)).foregroundStyle(Theme.ink))
-                        .font(font)
-                        .keyboardType(keyboard)
-                        .multilineTextAlignment(.trailing)
-                        .focused($focused)
-                        .padding(.horizontal, Layout.small)
-                        .padding(.vertical, Layout.xSmall)
-                        .background(Theme.blush.opacity(0.6), in: .rect(cornerRadius: 10))
-                        .accessibilityLabel(label)
-                        .accessibilityValue(spokenValue)
-                        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
-                            guard focused, let field = note.object as? UITextField else { return }
-                            DispatchQueue.main.async { field.selectAll(nil) }
-                        }
-                    if !suffix.isEmpty {
-                        Text(suffix).font(font).foregroundStyle(Theme.muted)
-                            .accessibilityHidden(true)
-                    }
-                }
-            } label: {
-                Text(label).accessibilityHidden(true)
+            NumericField(
+                label,
+                text: Binding(get: { draft ?? current }, set: { draft = $0 }),
+                suffix: suffix,
+                spokenUnit: spokenUnit,
+                keyboard: keyboard,
+                prompt: ""
+            )
+            .focused($focused)
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                // Typing replaces the current value.
+                guard focused, let field = note.object as? UITextField else { return }
+                DispatchQueue.main.async { field.selectAll(nil) }
             }
             if isInvalid, let invalidMessage {
                 Text(invalidMessage)
@@ -404,7 +398,6 @@ private struct UnitAwareNumberField: View {
         .onChange(of: focused) { _, isFocused in
             if isFocused {
                 isInvalid = false
-                if draft.isEmpty, let prefill { draft = prefill(value) }
             } else {
                 finish()
             }
@@ -412,22 +405,17 @@ private struct UnitAwareNumberField: View {
         .onDisappear { if focused { finish() } } // safety net: leaving the screen with the keyboard open must not lose the draft
     }
 
-    private var spokenValue: String {
-        let text = draft.isEmpty ? display(value) : draft
-        return spokenUnit.isEmpty ? text : "\(text) \(spokenUnit)"
-    }
-
     private func finish() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty || text == prefill?(value) {
-            draft = ""
+        guard let text = draft?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        if text.isEmpty || text == current {
+            draft = nil
         } else if commit(text) {
-            draft = ""
+            draft = nil
             isInvalid = false
         } else if invalidMessage != nil {
             isInvalid = true // keep the draft so the user sees what to fix
         } else {
-            draft = "" // no message to explain the rejection: fall back to the saved value
+            draft = nil // no message to explain the rejection: fall back to the saved value
         }
     }
 }

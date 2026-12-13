@@ -14,7 +14,12 @@ struct ManualFoodForm: View {
     @State private var fatText = ""
     @State private var mealType: MealType = MealType.suggested()
     @State private var saveError: String?
+    @FocusState private var focus: Field?
     private let barcode: String?
+
+    private enum Field: CaseIterable {
+        case name, brand, grams, calories, protein, carbs, fat
+    }
 
     /// `prefill` carries what a scan already knows: barcode and, when available, name and brand.
     init(prefill: OFFProduct? = nil) {
@@ -53,19 +58,25 @@ struct ManualFoodForm: View {
                 Group {
                 Section("Alimento") {
                     TextField("Nome", text: $name)
+                        .focused($focus, equals: .name)
                     TextField("Marca (facoltativa)", text: $brand)
+                        .focused($focus, equals: .brand)
                 }
 
                 Section("Quantità") {
-                    TextField("Grammi mangiati (facoltativo)", text: $amountText)
-                        .keyboardType(.decimalPad)
+                    NumericField("Grammi mangiati", text: $amountText, suffix: "g", spokenUnit: "grammi", prompt: "Facoltativo")
+                        .focused($focus, equals: .grams)
                 }
 
                 Section("Valori per questa quantità") {
-                    nutritionRow("Calorie", text: $kcalText, suffix: "kcal")
-                    nutritionRow("Proteine", text: $proteinText, suffix: "g")
-                    nutritionRow("Carboidrati", text: $carbsText, suffix: "g")
-                    nutritionRow("Grassi", text: $fatText, suffix: "g")
+                    NumericField("Calorie", text: $kcalText, suffix: "kcal", spokenUnit: "chilocalorie")
+                        .focused($focus, equals: .calories)
+                    NumericField("Proteine", text: $proteinText, suffix: "g", spokenUnit: "grammi")
+                        .focused($focus, equals: .protein)
+                    NumericField("Carboidrati", text: $carbsText, suffix: "g", spokenUnit: "grammi")
+                        .focused($focus, equals: .carbs)
+                    NumericField("Grassi", text: $fatText, suffix: "g", spokenUnit: "grammi")
+                        .focused($focus, equals: .fat)
                 }
 
                 Section("Pasto") {
@@ -79,6 +90,8 @@ struct ManualFoodForm: View {
                 }
                 .listRowBackground(Theme.surface)
             }
+            .submitLabel(.next)
+            .onSubmit(focusNext)
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Nuovo alimento")
@@ -92,6 +105,10 @@ struct ManualFoodForm: View {
                         .font(.steak(.body, weight: .semibold))
                         .disabled(draft == nil)
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Fine") { focus = nil }
+                }
             }
         }
         .alert("Salvataggio non riuscito", isPresented: Binding(
@@ -104,17 +121,11 @@ struct ManualFoodForm: View {
         }
     }
 
-    private func nutritionRow(_ label: String, text: Binding<String>, suffix: String) -> some View {
-        HStack {
-            Text(label)
-            Spacer()
-            TextField("0", text: text)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 90)
-            Text(suffix)
-                .foregroundStyle(.secondary)
-        }
+    /// Return moves to the next field; the last one closes the keyboard.
+    private func focusNext() {
+        guard let focus, let index = Field.allCases.firstIndex(of: focus) else { return }
+        let next = Field.allCases.index(after: index)
+        self.focus = next < Field.allCases.endIndex ? Field.allCases[next] : nil
     }
 
     private func parseRequired(_ text: String) -> Double? {
@@ -123,12 +134,8 @@ struct ManualFoodForm: View {
     }
 
     private func parseOptional(_ text: String) -> Double? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return 0 }
-        guard let value = Double(trimmed.replacingOccurrences(of: ",", with: ".")), value.isFinite else {
-            return nil
-        }
-        return value
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
+        return Units.parseDecimal(text)
     }
 
     private func addEntry() {

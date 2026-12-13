@@ -10,6 +10,7 @@ struct PortionPickerSheet: View {
     @State private var portion: FoodPortion
     @State private var mealType: MealType = MealType.suggested()
     @State private var saveError: String?
+    @FocusState private var isAmountFocused: Bool
 
     init(product: OFFProduct) {
         self.product = product
@@ -60,21 +61,15 @@ struct PortionPickerSheet: View {
                             .pickerStyle(.segmented)
                         }
 
-                        HStack {
-                            Text(portion.unit == .servings ? "Porzioni" : "Quantità")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            TextField(portion.unit == .servings ? "1" : "100", text: $portion.amountText)
-                                .keyboardType(.decimalPad)
-                                .accessibilityLabel(portion.unit == .servings ? "Numero di porzioni" : "Quantità in grammi")
-                                .multilineTextAlignment(.trailing)
-                                .font(.steak(.title3, weight: .semibold).monospacedDigit())
-                                .frame(width: 90)
-                            if portion.unit == .grams {
-                                Text("g")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                        NumericField(
+                            portion.unit == .servings ? "Porzioni" : "Quantità",
+                            text: $portion.amountText,
+                            suffix: portion.unit == .grams ? "g" : "",
+                            spokenUnit: portion.unit == .grams ? "grammi" : "",
+                            prompt: portion.unit == .servings ? "1" : "100"
+                        )
+                        .font(.steak(.title3, weight: .semibold).monospacedDigit())
+                        .focused($isAmountFocused)
 
                         if let serving = portion.servingGrams {
                             VStack(alignment: .leading, spacing: 4) {
@@ -116,6 +111,10 @@ struct PortionPickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Annulla") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Fine") { isAmountFocused = false }
                 }
             }
         }

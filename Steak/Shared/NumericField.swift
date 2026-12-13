@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// Form row for a number: label on the leading edge, field and unit on the trailing edge.
+/// Tapping anywhere on the row focuses the field. The value and suffix use the environment font,
+/// the label stays in the body font. Focus chain and the keyboard "Fine" button belong to the caller
+/// (`.focused(_:equals:)`, `.submitLabel`, `.onSubmit`).
+struct NumericField: View {
+    private let label: String
+    @Binding private var text: String
+    private let suffix: String
+    /// Spoken after the value by VoiceOver, e.g. "chilocalorie".
+    private let spokenUnit: String
+    private let keyboard: UIKeyboardType
+    private let prompt: String
+
+    @FocusState private var isFocused: Bool
+
+    init(
+        _ label: String,
+        text: Binding<String>,
+        suffix: String = "",
+        spokenUnit: String = "",
+        keyboard: UIKeyboardType = .decimalPad,
+        prompt: String = "0"
+    ) {
+        self.label = label
+        _text = text
+        self.suffix = suffix
+        self.spokenUnit = spokenUnit
+        self.keyboard = keyboard
+        self.prompt = prompt
+    }
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: Layout.xSmall) {
+                TextField(label, text: $text, prompt: Text(prompt))
+                    .keyboardType(keyboard)
+                    .multilineTextAlignment(.trailing)
+                    .focused($isFocused)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(spokenValue)
+                if !suffix.isEmpty {
+                    Text(suffix)
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityHidden(true)
+                }
+            }
+        } label: {
+            Text(label)
+                .font(.steak(.body))
+                .accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
+    }
+
+    private var spokenValue: String {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !spokenUnit.isEmpty else { return value }
+        return "\(value) \(spokenUnit)"
+    }
+}
