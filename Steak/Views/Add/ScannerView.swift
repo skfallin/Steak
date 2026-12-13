@@ -24,7 +24,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             recognizesMultipleItems: false,
             isHighFrameRateTrackingEnabled: false,
             isPinchToZoomEnabled: true,
-            isGuidanceEnabled: true,
+            // Our own label carries the guidance, lookup and error states.
+            isGuidanceEnabled: false,
             isHighlightingEnabled: false
         )
         controller.delegate = context.coordinator
@@ -368,17 +369,15 @@ enum CameraPermission {
 // MARK: - Torch button
 
 struct TorchButton: View {
+    /// False on devices without a flash and on the simulator; the button is hidden there.
+    static let isAvailable = AVCaptureDevice.default(for: .video)?.hasTorch == true
+
     let isScannerActive: Bool
     @State private var isOn = false
 
     var body: some View {
-        Button(action: toggleTorch) {
-            Image(systemName: isOn ? "flashlight.on.fill" : "flashlight.off.fill")
-                .font(.body.weight(.semibold))
-                .frame(width: 44, height: 44)
-        }
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Torcia")
+        // Toolbar item: the bar supplies the glass and the tap target.
+        Button("Torcia", systemImage: isOn ? "flashlight.on.fill" : "flashlight.off.fill", action: toggleTorch)
         .accessibilityValue(isOn ? "Accesa" : "Spenta")
         // The torch goes out with the capture session.
         .onChange(of: isScannerActive) { _, active in

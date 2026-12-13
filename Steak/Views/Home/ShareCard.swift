@@ -31,13 +31,20 @@ struct ShareCard: View {
         .dynamicTypeSize(.large) // fixed-width image: don't inherit the device's accessibility text size
     }
 
+    /// Same Italian style as `DayNavigation.subtitle`, year added when it isn't the current one.
+    private var dateText: String {
+        let style = Date.FormatStyle(locale: Locale(identifier: "it_IT")).weekday(.wide).day().month(.wide)
+        let sameYear = Calendar.current.isDate(summary.date, equalTo: .now, toGranularity: .year)
+        return summary.date.formatted(sameYear ? style : style.year())
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("steak.")
                 .font(.steakNumber(.largeTitle))
                 .foregroundStyle(Color.steakTint)
             Spacer()
-            Text(summary.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            Text(dateText)
                 .font(.steak(.subheadline))
                 .foregroundStyle(Theme.muted)
         }
@@ -177,22 +184,41 @@ struct ShareCard: View {
     }
 }
 
-/// Image handed to the system share sheet.
-struct ShareImage: Identifiable {
-    let id = UUID()
-    let image: UIImage
-}
+/// The share card as PNG. Holds only what the card shows and renders it when the share sheet asks for the data.
+struct ShareCardImage: Transferable {
+    /// Main-actor box: keeps the type Sendable while the card's models are read only on the main actor, where they live.
+    @MainActor private final class Source {
+        let summary: ShareSummary
+        let scales: [CGFloat]
 
-struct ShareSheet: UIViewControllerRepresentable {
-    let image: UIImage
-    /// Called when the user saved, sent or cancelled, so the host can close the sheet.
-    let onFinish: () -> Void
+        init(summary: ShareSummary, scales: [CGFloat]) {
+            self.summary = summary
+            self.scales = scales
+        }
 
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, _ in onFinish() }
-        return controller
+        func pngData() throws -> Data {
+            // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
+            for scale in scales {
+                let renderer = ImageRenderer(content: ShareCard(summary: summary))
+                renderer.scale = scale
+                if let data = renderer.uiImage?.pngData() { return data }
+            }
+            throw RenderFailed()
+        }
     }
 
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    struct RenderFailed: Error {}
+
+    private let source: Source
+
+    /// `scales` are tried in order; the first that renders wins.
+    @MainActor init(summary: ShareSummary, scales: [CGFloat] = [3, 2, 1]) {
+        source = Source(summary: summary, scales: scales)
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { image in
+            try await image.source.pngData()
+        }
+    }
 }

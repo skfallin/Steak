@@ -8,7 +8,10 @@ final class AddViewModel {
     var searchText = ""
     var results: [OFFProduct] = []
     var isSearching = false
+    var isWaitingForRateLimit = false
     var searchError: String?
+    /// Last submitted query; nil until the first search.
+    var lastSearchedTerm: String?
     var selectedProduct: OFFProduct?
     var showManualForm = false
     var manualPrefill: OFFProduct?
@@ -18,22 +21,33 @@ final class AddViewModel {
     var lookupFailed: OFFProduct?
     var isLookingUpBarcode = false
     var scannerError: String?
+    /// Bumped when a scanned barcode finds its product; drives the success haptic.
+    private(set) var scanFoundCount = 0
 
     private var searchTask: Task<Void, Never>?
+    private var rateLimitTask: Task<Void, Never>?
+    private var lookupTask: Task<Void, Never>?
+    /// Tells a late rate-limit callback apart from the current search.
+    private var searchID = 0
     private let service = OpenFoodFactsService.shared
 
     func submitSearch() {
         searchTask?.cancel()
-        let term = searchText
-        guard !term.trimmingCharacters(in: .whitespaces).isEmpty else {
+        searchID += 1
+        isWaitingForRateLimit = false
+        searchError = nil
+        let term = searchText.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty else {
             results = []
             isSearching = false
-            searchError = nil
+            lastSearchedTerm = nil
             return
         }
         isSearching = true
+        lastSearchedTerm = term
+        let id = searchID
         searchTask = Task { [weak self] in
-            await self?.runSearch(term)
+            await self?.runSearch(term, id: id)
         }
     }
 
@@ -41,20 +55,31 @@ final class AddViewModel {
         searchText = ""
         results = []
         isSearching = false
+        isWaitingForRateLimit = false
         searchError = nil
+        lastSearchedTerm = nil
+        searchID += 1
         searchTask?.cancel()
+        rateLimitTask?.cancel()
     }
 
     /// `fallback` is the same product as already logged on this device, if any.
     func handleScannedCode(_ code: String, fallback: OFFProduct?) {
         guard !isLookingUpBarcode, selectedProduct == nil else { return }
         isLookingUpBarcode = true
-        Task { [weak self] in
+        lookupTask = Task { [weak self] in
             await self?.lookup(code, fallback: fallback)
         }
     }
 
+    func cancelLookup() {
+        lookupTask?.cancel()
+        lookupTask = nil
+        resumeScanner()
+    }
+
     func addManually(_ prefill: OFFProduct?) {
+        cancelLookup()
         manualPrefill = prefill
         showManualForm = true
     }
@@ -68,21 +93,35 @@ final class AddViewModel {
         isLookingUpBarcode = false
     }
 
-    private func runSearch(_ term: String) async {
+    private func runSearch(_ term: String, id: Int) async {
         do {
-            let products = try await service.search(term)
+            let products = try await service.search(term) { [weak self] seconds in
+                Task { @MainActor in
+                    self?.rateLimitTask?.cancel()
+                    self?.rateLimitTask = Task { [weak self] in await self?.showRateLimitWait(seconds, id: id) }
+                }
+            }
             guard !Task.isCancelled else { return }
             results = products.filter(\.hasNutrition)
-            searchError = results.isEmpty ? "Nessun alimento trovato per “\(term)”." : nil
+            isWaitingForRateLimit = false
             isSearching = false
         } catch is CancellationError {
             // Superseded by a newer query.
         } catch {
             guard !Task.isCancelled else { return }
             results = []
-            searchError = (error as? OFFError)?.errorDescription ?? "Ricerca non riuscita."
+            searchError = (error as? OFFError ?? .badResponse).errorDescription
+            isWaitingForRateLimit = false
             isSearching = false
         }
+    }
+
+    private func showRateLimitWait(_ seconds: Int, id: Int) async {
+        guard id == searchID else { return }
+        isWaitingForRateLimit = true
+        try? await Task.sleep(for: .seconds(seconds))
+        // The wait is over and the request starts; a cancelled wait was replaced or cleared.
+        if !Task.isCancelled, id == searchID { isWaitingForRateLimit = false }
     }
 
     private func lookup(_ barcode: String, fallback: OFFProduct?) async {
@@ -97,8 +136,11 @@ final class AddViewModel {
             failed = true
             barcodeLog("lookup failed: \(String(reflecting: type(of: error))): \(String(describing: error))")
         }
+        // Cancelled from the scanner: no sheet, no alert.
+        guard !Task.isCancelled else { return }
 
         if let product = found?.hasNutrition == true ? found : fallback {
+            scanFoundCount += 1
             selectedProduct = product
             barcodeLog("lookup succeeded: \(barcode)")
             return
@@ -126,105 +168,137 @@ final class AddViewModel {
 struct AddView: View {
     @State private var vm = AddViewModel()
     @State private var cameraStatus: AVAuthorizationStatus = CameraPermission.status
-    @State private var panelProgress: CGFloat = ProcessInfo.processInfo.arguments.contains("-uitest-expand-search") ? 1 : 0
-    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.3, bounce: 0.12)))
-    private var panelDragTranslation: CGFloat = 0
-    @ScaledMetric(relativeTo: .headline) private var panelHeaderHeight: CGFloat = 44
-    @ScaledMetric(relativeTo: .body) private var searchControlHeight: CGFloat = 52
+    @State private var isSearchPresented = false
+    @FocusState private var isSearchFocused: Bool
     @State private var scannerGuideFrame: CGRect = .zero
     @State private var isVisible = false
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var searchFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let scannerActive = isVisible
+            && !isSearchPresented
             && !vm.isLookingUpBarcode
             && vm.selectedProduct == nil
             && vm.notFound == nil
             && vm.lookupFailed == nil
             && !vm.showManualForm
             && scenePhase == .active
+        let showsCamera = cameraStatus == .authorized
 
-        return GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                if cameraStatus == .authorized {
-                    Color.black.ignoresSafeArea()
-                } else {
-                    AtmosphericBackground()
-                }
-
-                switch cameraStatus {
-                case .authorized:
-                    BarcodeScannerView(
-                        isActive: scannerActive,
-                        regionOfInterest: scannerGuideFrame,
-                        onCodeScanned: { code, _ in
-                            vm.handleScannedCode(code, fallback: loggedProduct(barcode: code))
-                        },
-                        onScannerError: vm.setScannerError
-                    )
-                        .ignoresSafeArea()
-                case .notDetermined:
-                    permissionPrompt
-                default:
-                    deniedView
-                }
-
-                if cameraStatus == .authorized {
-                    scannerGuide
-                        .allowsHitTesting(false)
-                }
-
-                VStack {
-                    HStack {
-                        Text("Aggiungi alimento")
-                            .font(.steak(.largeTitle, weight: .bold))
-                            .foregroundStyle(cameraStatus == .authorized ? Color.white : Theme.ink)
-                        Spacer()
-                        if cameraStatus == .authorized {
-                            TorchButton(isScannerActive: scannerActive)
+        // Split in two statements to keep the type checker fast.
+        let screen = NavigationStack {
+            ZStack {
+                Group {
+                    // Unmounted during search so the bar sits on paper; the scanner restarts on close.
+                    if showsCamera && !isSearchPresented {
+                        Color.black.ignoresSafeArea()
+                        BarcodeScannerView(
+                            isActive: scannerActive,
+                            regionOfInterest: scannerGuideFrame,
+                            onCodeScanned: { code, _ in
+                                vm.handleScannedCode(code, fallback: loggedProduct(barcode: code))
+                            },
+                            onScannerError: vm.setScannerError
+                        )
+                            .ignoresSafeArea()
+                        // Paper behind the bar keeps the title readable over any camera image in the system scheme.
+                        // No forced dark bar: the search field's glass keeps a forced scheme after the camera goes.
+                        LinearGradient(
+                            stops: [
+                                .init(color: Theme.paper, location: 0),
+                                .init(color: Theme.paper.opacity(0.85), location: 0.16),
+                                .init(color: Theme.paper.opacity(0), location: 0.3)
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                        scannerGuide
+                    } else {
+                        AtmosphericBackground()
+                        if isSearchPresented {
+                            // Covered by the results; kept out of the tree so VoiceOver skips it.
+                        } else if cameraStatus == .notDetermined {
+                            permissionPrompt
+                        } else if cameraStatus == .restricted {
+                            unavailableView(
+                                title: "Fotocamera bloccata",
+                                message: "Le restrizioni di questo iPhone non permettono di usare la fotocamera.",
+                                showsSettings: false
+                            )
+                        } else {
+                            unavailableView(
+                                title: "Fotocamera non disponibile",
+                                message: "Steak usa la fotocamera per leggere i codici a barre.\nAttivala in Impostazioni per continuare.",
+                                showsSettings: true
+                            )
                         }
                     }
-                    .padding(.horizontal, Layout.xLarge)
-                    .padding(.bottom, 28)
-                    .background {
-                        // Keeps the title readable over a bright camera image.
-                        if cameraStatus == .authorized {
-                            LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
-                                .ignoresSafeArea(edges: .top)
-                        }
-                    }
-                    Spacer()
                 }
+                .accessibilityHidden(isSearchPresented)
 
-                searchMenu(maxHeight: geo.size.height)
+                if isSearchPresented {
+                    searchResults
+                }
             }
+            .navigationTitle("Aggiungi")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                if showsCamera && !isSearchPresented && TorchButton.isAvailable {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TorchButton(isScannerActive: scannerActive)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Aggiungi a mano", systemImage: "square.and.pencil") { vm.addManually(nil) }
+                        .accessibilityLabel("Aggiungi alimento a mano")
+                }
+            }
+            .searchable(text: $vm.searchText, isPresented: $isSearchPresented, prompt: "Cerca alimento")
+            .searchFocused($isSearchFocused)
+            .searchToolbarBehavior(.minimize)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .onSubmit(of: .search) { vm.submitSearch() }
+        }
+        .onChange(of: isSearchPresented) { _, presented in
+            if presented { vm.cancelLookup() } else { vm.clearSearch() }
+        }
+        // The field's clear button empties the text; drop the old results with it.
+        .onChange(of: vm.searchText) { _, text in
+            if text.isEmpty { vm.clearSearch() }
         }
         .onAppear(perform: ensureCameraPermission)
+        // Picks up a change made in Settings without relaunching.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { cameraStatus = CameraPermission.status }
+        }
         // Tab views stay alive off screen; the camera should not.
         .onAppear { isVisible = true }
-        .onDisappear { isVisible = false }
-        .sensoryFeedback(.impact, trigger: vm.isLookingUpBarcode) { _, isLookingUp in isLookingUp }
+        .onDisappear {
+            isVisible = false
+            vm.cancelLookup()
+        }
+        .sensoryFeedback(.success, trigger: vm.scanFoundCount)
+        #if DEBUG
         .task {
             let args = ProcessInfo.processInfo.arguments
             if let arg = args.first(where: { $0.hasPrefix("-uitest-search=") }) {
                 vm.searchText = String(arg.dropFirst("-uitest-search=".count))
+                // Under .minimize the system keeps the field collapsed; results still show.
+                isSearchPresented = true
                 vm.submitSearch()
             }
         }
-        .onChange(of: searchFocused) { _, focused in
-            if focused { setPanelProgress(1) }
-        }
+        #endif
+        return screen
         .sheet(item: $vm.selectedProduct) { product in
-            PortionPickerSheet(product: product)
-                .presentationDetents([.medium, .large])
-                .onDisappear {
-                    vm.clearSearch()
-                    vm.resumeScanner()
-                }
+            // Search stays open under the sheet: cancelling returns to the same results, adding closes it.
+            PortionPickerSheet(product: product, onAdded: { isSearchPresented = false })
+                .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+                .onDisappear { vm.resumeScanner() }
         }
         .sheet(isPresented: $vm.showManualForm) {
             ManualFoodForm(prefill: vm.manualPrefill)
@@ -278,7 +352,7 @@ struct AddView: View {
         )
     }
 
-    // MARK: - Scrollable bottom menu
+    // MARK: - Scanner and search results
 
     private var scannerGuide: some View {
         VStack(spacing: 14) {
@@ -293,24 +367,29 @@ struct AddView: View {
                     scannerGuideFrame = frame
                 }
                 .shadow(color: .black.opacity(0.35), radius: 8)
+                .allowsHitTesting(false)
 
             scannerStatus
                 .padding(.horizontal, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.bottom, 72)
     }
 
     @ViewBuilder
     private var scannerStatus: some View {
         if vm.isLookingUpBarcode {
-            Label {
-                Text("Cerco il codice…")
-            } icon: {
-                ProgressView()
-                    .controlSize(.small)
+            VStack(spacing: Layout.medium) {
+                Label {
+                    Text("Cerco il codice…")
+                } icon: {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                .scannerStatusStyle
+                Button("Annulla") { vm.cancelLookup() }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
             }
-            .scannerStatusStyle
         } else if let scannerError = vm.scannerError {
             Label(scannerError, systemImage: "exclamationmark.triangle.fill")
                 .scannerStatusStyle
@@ -320,235 +399,103 @@ struct AddView: View {
         }
     }
 
-    private func searchMenu(maxHeight: CGFloat) -> some View {
-        let collapsedHeight = min(maxHeight, panelHeaderHeight + searchControlHeight + 36)
-        let expandedHeight = max(collapsedHeight, maxHeight * 0.78)
-        let travel = expandedHeight - collapsedHeight
-        let offset = SearchPanelAnchors.displayOffset(
-            travel * panelProgress - panelDragTranslation, travel: travel)
-        let height = collapsedHeight + max(0, offset)
-        let isOpen = height > collapsedHeight + 1
-        let panelShape = ConcentricRectangle(
-            uniformTopCorners: .concentric(minimum: .fixed(Layout.largeCornerRadius)),
-            uniformBottomCorners: .concentric
-        )
-
-        return VStack(spacing: 0) {
-            VStack(spacing: 8) {
-                Capsule()
-                    .fill(Theme.muted.opacity(0.5))
-                    .frame(width: 36, height: 4)
-                    .accessibilityHidden(true)
-                HStack {
-                    Button(action: togglePanel) {
-                        HStack(spacing: 6) {
-                            Text("Cerca alimento").font(.steak(.headline))
-                            Image(systemName: isOpen ? "chevron.down" : "chevron.up")
-                                .font(.subheadline.weight(.heavy))
-                            Spacer()
-                        }
-                        .frame(minHeight: panelHeaderHeight)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isOpen ? "Chiudi la ricerca alimenti" : "Apri la ricerca alimenti")
-                    .accessibilityValue("Aperta al \(Int(panelProgress * 100)) percento")
-                    .accessibilityAdjustableAction { direction in
-                        switch direction {
-                        case .increment: setPanelProgress(min(1, panelProgress + 0.25))
-                        case .decrement:
-                            let progress = max(0, panelProgress - 0.25)
-                            if progress == 0 { searchFocused = false }
-                            setPanelProgress(progress)
-                        @unknown default: break
-                        }
-                    }
-
-                    Button {
-                        vm.addManually(nil)
-                    } label: {
-                        Group {
-                            // The title would not fit beside "Cerca alimento" at accessibility sizes.
-                            if dynamicTypeSize.isAccessibilitySize {
-                                Image(systemName: "square.and.pencil")
-                            } else {
-                                Label("Aggiungi a mano", systemImage: "square.and.pencil")
-                            }
-                        }
-                        .font(.steak(.subheadline, weight: .semibold))
-                            .foregroundStyle(Color.steakTint)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Aggiungi alimento a mano")
-                }
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .contentShape(Rectangle())
-            .highPriorityGesture(panelDrag(travel: travel))
-
-            searchBar
-                .padding(.horizontal, Layout.large)
-
-            menuContent
-                .frame(maxHeight: .infinity)
-                .clipped()
-                .allowsHitTesting(isOpen)
-                .accessibilityHidden(!isOpen)
-        }
-        .padding(.bottom, Layout.large)
-        .frame(maxWidth: .infinity)
-        .frame(height: height, alignment: .top)
-        .clipped()
-        .background {
-            Color.clear
-                .glassEffect(.regular, in: panelShape)
-                .ignoresSafeArea(.container, edges: .bottom)
-        }
-        .offset(y: max(0, -offset))
-        .transaction { transaction in
-            if reduceMotion { transaction.animation = nil }
-        }
-    }
-
-    private func panelDrag(travel: CGFloat) -> some Gesture {
-        // Global coordinates keep the drag stable while the header itself moves.
-        DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .updating($panelDragTranslation) { value, translation, transaction in
-                transaction.animation = nil
-                translation = value.translation.height
-            }
-            .onEnded { value in
-                guard travel > 0 else { return }
-                let progress = SearchPanelAnchors.restingProgress(
-                    panelProgress * travel - value.translation.height, travel: travel)
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.12)) {
-                    panelProgress = progress
-                }
-                if panelProgress == 0 { searchFocused = false }
-            }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Cerca alimento…", text: Bindable(vm).searchText)
-                .focused($searchFocused)
-                .submitLabel(.search)
-                .onSubmit(vm.submitSearch)
-            if !vm.searchText.isEmpty {
-                Button {
-                    vm.clearSearch()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Cancella ricerca")
-            }
-        }
-        .padding(.horizontal, Layout.medium)
-        .frame(minHeight: searchControlHeight)
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
-    }
-
-    @ViewBuilder
-    private var menuContent: some View {
+    private var searchResults: some View {
         ScrollView {
             LazyVStack(spacing: Layout.small) {
-                if vm.isSearching && vm.results.isEmpty {
-                    ProgressView()
-                        .padding(.vertical, 28)
-                } else if vm.results.isEmpty {
-                    VStack(spacing: 8) {
-                        Text(vm.searchError ?? "Inquadra un codice a barre\no scrivi per cercare un alimento.")
-                            .font(.steak(.subheadline))
-                            .foregroundStyle(Theme.muted)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.vertical, 26)
-                } else {
-                    ForEach(vm.results) { product in
-                        SearchResultRow(product: product) {
-                            searchFocused = false
-                            collapsePanel()
-                            vm.selectedProduct = product
+                // On top, so a new query shows it is loading over the old results.
+                if vm.isSearching {
+                    Group {
+                        if vm.isWaitingForRateLimit {
+                            ProgressView("Ancora un attimo…")
+                        } else {
+                            ProgressView()
                         }
+                    }
+                    .font(.steak(.subheadline))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.vertical, 28)
+                }
+                ForEach(vm.results) { product in
+                    SearchResultRow(product: product) {
+                        isSearchFocused = false // the keyboard would cover the sheet
+                        vm.selectedProduct = product
                     }
                 }
             }
             .padding(.horizontal, Layout.large)
             .padding(.vertical, Layout.medium)
         }
-        .scrollDismissesKeyboard(.immediately)
-    }
-
-    private func togglePanel() {
-        if panelProgress > 0 {
-            collapsePanel()
-        } else {
-            setPanelProgress(1)
+        .overlay {
+            if !vm.isSearching && vm.results.isEmpty {
+                searchPlaceholder
+            }
         }
+        .scrollDismissesKeyboard(.immediately)
+        .background(Theme.paper)
     }
 
-    private func collapsePanel() {
-        searchFocused = false
-        setPanelProgress(0)
-    }
-
-    private func setPanelProgress(_ progress: CGFloat) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
-            panelProgress = progress
+    @ViewBuilder
+    private var searchPlaceholder: some View {
+        if let error = vm.searchError {
+            ContentUnavailableView {
+                Label("Ricerca non riuscita", systemImage: "exclamationmark.magnifyingglass")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Riprova") { vm.submitSearch() }
+            }
+        } else if let term = vm.lastSearchedTerm {
+            ContentUnavailableView.search(text: term)
+        } else {
+            Text(cameraStatus == .authorized
+                 ? "Inquadra un codice a barre\no scrivi per cercare un alimento."
+                 : "Scrivi per cercare un alimento.")
+                .font(.steak(.subheadline))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Layout.large)
         }
     }
 
     // MARK: - Permission states
 
     private var permissionPrompt: some View {
-        Group {
-            VStack(spacing: Layout.xLarge) {
-                Image(systemName: "camera.fill")
-                    .font(.system(size: 40))
-                    .padding(Layout.xxLarge)
-                    .foregroundStyle(Color.steakTint)
-                    .steakPanel(fill: Theme.blush, radius: 24, raised: true)
-                Text("Serve l'accesso alla fotocamera")
-                    .font(.steak(.title3, weight: .semibold))
-                Text("Consenti l'accesso alla fotocamera per leggere i codici a barre.")
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
-                Button("Consenti fotocamera") {
-                    CameraPermission.request { granted in
-                        cameraStatus = granted ? .authorized : .denied
-                    }
+        statusScreen {
+            Image(systemName: "camera.fill")
+                .font(.system(size: 40))
+                .accessibilityHidden(true)
+                .padding(Layout.xxLarge)
+                .foregroundStyle(Color.steakTint)
+                .steakPanel(fill: Theme.blush, radius: 24, raised: true)
+            Text("Serve l'accesso alla fotocamera")
+                .font(.steak(.title3, weight: .semibold))
+            Text("Consenti l'accesso alla fotocamera per leggere i codici a barre.")
+                .font(.steak(.subheadline))
+                .foregroundStyle(Theme.muted)
+            Button("Consenti l'accesso") {
+                CameraPermission.request { granted in
+                    cameraStatus = granted ? .authorized : .denied
                 }
-                .buttonStyle(SteakButtonStyle())
-                .tint(.steakTint)
             }
+            .buttonStyle(SteakButtonStyle())
+            .tint(.steakTint)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 140)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var deniedView: some View {
-        Group {
-            VStack(spacing: Layout.xLarge) {
-                Image(systemName: "video.slash.fill")
-                    .font(.system(size: 40))
-                    .padding(Layout.xxLarge)
-                    .foregroundStyle(Color.steakTint)
-                    .steakPanel(fill: Theme.blush, radius: 24, raised: true)
-                Text("Fotocamera non disponibile")
-                    .font(.steak(.title3, weight: .semibold))
-                Text("Steak usa la fotocamera per leggere i codici a barre.\nAttivala in Impostazioni per continuare.")
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
+    private func unavailableView(title: String, message: String, showsSettings: Bool) -> some View {
+        statusScreen {
+            Image(systemName: "video.slash.fill")
+                .font(.system(size: 40))
+                .accessibilityHidden(true)
+                .padding(Layout.xxLarge)
+                .foregroundStyle(Color.steakTint)
+                .steakPanel(fill: Theme.blush, radius: 24, raised: true)
+            Text(title)
+                .font(.steak(.title3, weight: .semibold))
+            Text(message)
+                .font(.steak(.subheadline))
+                .foregroundStyle(Theme.muted)
+            if showsSettings {
                 Button("Apri Impostazioni") {
                     CameraPermission.openSettings()
                 }
@@ -556,9 +503,21 @@ struct AddView: View {
                 .tint(.steakTint)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 140)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Centered when it fits, scrolls at large text sizes instead of truncating.
+    private func statusScreen<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let content = content()
+        return GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: Layout.xLarge) { content }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
     }
 
     private func ensureCameraPermission() {
@@ -567,40 +526,9 @@ struct AddView: View {
             CameraPermission.request { granted in
                 cameraStatus = granted ? .authorized : .denied
             }
-        case .authorized:
-            cameraStatus = .authorized
-        default:
-            cameraStatus = .denied
+        case let status:
+            cameraStatus = status
         }
-    }
-}
-
-private enum SearchPanelAnchors {
-    static func displayOffset(_ offset: CGFloat, travel: CGFloat) -> CGFloat {
-        guard travel > 0 else { return 0 }
-        if offset < 0 { return -resistedDistance(-offset) }
-        if offset > travel { return travel + resistedDistance(offset - travel) }
-
-        let range = min(24, travel / 4)
-        let distance = min(offset, travel - offset)
-        guard distance < range else { return offset }
-        let fraction = distance / range
-        // Ease into each anchor without changing movement in the middle of the panel's travel.
-        let attractedDistance = range * fraction * fraction * (2 - fraction)
-        return offset < travel / 2 ? attractedDistance : travel - attractedDistance
-    }
-
-    static func restingProgress(_ offset: CGFloat, travel: CGFloat) -> CGFloat {
-        guard travel > 0 else { return 0 }
-        let range = min(24, travel / 4)
-        if offset <= range { return 0 }
-        if offset >= travel - range { return 1 }
-        return offset / travel
-    }
-
-    private static func resistedDistance(_ distance: CGFloat) -> CGFloat {
-        // Overpull approaches 12 points, even when the finger travels far past an anchor.
-        12 * (distance / (distance + 48))
     }
 }
 
@@ -609,41 +537,60 @@ private enum SearchPanelAnchors {
 struct SearchResultRow: View {
     let product: OFFProduct
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Accessibility sizes stack kcal under the name so nothing truncates.
+        let isStacked = typeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.small))
+            : AnyLayout(HStackLayout(spacing: Layout.medium))
         Button(action: action) {
-            HStack(spacing: Layout.medium) {
+            layout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(product.name)
                         .font(.steak(.body))
-                        .lineLimit(2)
+                        .lineLimit(isStacked ? nil : 2)
                         .multilineTextAlignment(.leading)
                     if !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.steak(.caption))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(isStacked ? nil : 1)
                     }
                 }
-                Spacer()
+                if !isStacked { Spacer() }
                 if let kcal = product.kcalPer100g {
-                    VStack(alignment: .trailing, spacing: 1) {
+                    VStack(alignment: isStacked ? .leading : .trailing, spacing: 1) {
                         Text(kcal.kcalText)
                             .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
                         Text("kcal/100g")
                             .font(.steak(.caption2))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                 }
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                if !isStacked {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityHidden(true)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Layout.medium)
             .padding(.vertical, Layout.medium)
-            .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
+            .steakPanel(radius: 16)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableRowStyle())
+        .accessibilityLabel(spokenLabel)
+    }
+
+    /// Units spelled out for VoiceOver, like `FoodEntry.accessibilityDescription`.
+    private var spokenLabel: String {
+        let kcal = product.kcalPer100g.map { "\($0.kcalText) chilocalorie per 100 grammi" } ?? ""
+        return [product.name, subtitle.replacingOccurrences(of: " · ", with: ", "), kcal]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 
     /// Brand and pack size tell apart results that share a name.

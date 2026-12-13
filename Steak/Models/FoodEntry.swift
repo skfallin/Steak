@@ -89,4 +89,15 @@ final class FoodEntry {
     var portionText: String {
         servingLabel.isEmpty ? "\(grams.gramsText) g" : servingLabel
     }
+
+    /// VoiceOver label: "Yogurt greco, Chobani, 100 grammi, 130 chilocalorie" (brand omitted when empty).
+    var accessibilityDescription: String {
+        // Units spelled out for VoiceOver; the stored serving label keeps its "(30 g)" form.
+        let spokenPortion = servingLabel.isEmpty
+            ? "\(grams.gramsText) grammi"
+            : servingLabel.replacingOccurrences(of: " g)", with: " grammi)")
+        return [name, brand, spokenPortion, "\(calories.kcalText) chilocalorie"]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
 }

@@ -13,6 +13,8 @@ enum Layout {
     static let mediumCornerRadius: CGFloat = 20
     static let largeCornerRadius: CGFloat = 28
     static let heroCornerRadius: CGFloat = 32
+    /// Extra bottom safe area so a focused row scrolls clear of the floating keyboard "Fine" button.
+    static let keyboardToolbarClearance: CGFloat = 56
 }
 
 struct AtmosphericBackground: View {
@@ -93,6 +95,13 @@ extension View {
             }
     }
 
+    /// Text bar buttons stay at the default size, like UIKit bar items, so an inline title keeps room at
+    /// accessibility sizes; a long press shows the large content viewer instead.
+    func navBarButtonTextSize() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.large)
+            .accessibilityShowsLargeContentViewer()
+    }
+
     func steakForm() -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.paper)
@@ -118,12 +127,88 @@ struct SteakButtonStyle: ButtonStyle {
     }
 }
 
+/// Press feedback for a tappable row or card, including List rows drawn as cards on a clear row background,
+/// where the opaque card hides the system highlight.
+struct PressableRowStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
 struct SteakIllustration: View {
     var body: some View {
-        Image("SteakIllustration")
+        Image(decorative: "SteakIllustration")
             .renderingMode(.original)
             .resizable()
             .aspectRatio(contentMode: .fit)
             .accessibilityHidden(true)
     }
+}
+
+/// Outside a Form, puts the label above the value at accessibility sizes so neither is squeezed into a narrow column.
+/// Respects `.labelsHidden()`. Inside a Form leave the system style, which already stacks.
+struct StackedAtAccessibilitySizesStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Stacked(configuration: configuration)
+    }
+
+    private struct Stacked: View {
+        let configuration: LabeledContentStyleConfiguration
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.labelsVisibility) private var labelsVisibility
+
+        var body: some View {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Layout.xSmall) {
+                    if labelsVisibility != .hidden { configuration.label }
+                    configuration.content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                LabeledContent(configuration)
+            }
+        }
+    }
+}
+
+extension LabeledContentStyle where Self == StackedAtAccessibilitySizesStyle {
+    static var stackedAtAccessibilitySizes: Self { .init() }
+}
+
+/// Puts the switch under its label at accessibility sizes, so a long word is not broken mid-word
+/// in the column the switch leaves.
+struct StackedToggleAtAccessibilitySizesStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Stacked(configuration: configuration)
+    }
+
+    private struct Stacked: View {
+        let configuration: ToggleStyleConfiguration
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+        var body: some View {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Layout.small) {
+                    configuration.label
+                        .accessibilityHidden(true) // the switch below carries the same label
+                    Toggle(isOn: configuration.$isOn) { configuration.label }
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Toggle(configuration)
+                    .toggleStyle(.switch)
+            }
+        }
+    }
+}
+
+extension ToggleStyle where Self == StackedToggleAtAccessibilitySizesStyle {
+    static var stackedAtAccessibilitySizes: Self { .init() }
 }

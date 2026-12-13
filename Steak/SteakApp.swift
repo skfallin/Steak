@@ -15,7 +15,8 @@ struct SteakApp: App {
         AppFonts.register()
         // Navigation bar titles are UIKit-drawn and ignore SwiftUI fonts.
         UINavigationBar.appearance().largeTitleTextAttributes = [.font: AppFonts.uiFont(.largeTitle, weight: 700)]
-        UINavigationBar.appearance().titleTextAttributes = [.font: AppFonts.uiFont(.headline, weight: 600)]
+        // Fixed 17 pt like the system inline title: a scaled one truncates between the bar buttons at accessibility sizes.
+        UINavigationBar.appearance().titleTextAttributes = [.font: AppFonts.uiFont(.headline, weight: 600).withSize(17)]
     }
 
     var body: some Scene {
@@ -38,14 +39,22 @@ struct RootView: View {
     private var profile: UserProfile? { profiles.first }
 
     var body: some View {
-        if let profile, profile.hasCompletedOnboarding {
-            MainTabView(profile: profile)
-        } else {
-            OnboardingView()
-                .onAppear { seedUITestDataIfRequested() }
+        Group {
+            if let profile, profile.hasCompletedOnboarding {
+                MainTabView(profile: profile)
+                    .transition(.opacity)
+            } else {
+                OnboardingView()
+                    .transition(.opacity)
+                #if DEBUG
+                    .onAppear { seedUITestDataIfRequested() }
+                #endif
+            }
         }
+        .animation(.smooth, value: profile?.hasCompletedOnboarding)
     }
 
+    #if DEBUG
     /// DEBUG-only: `-uitest-seed` skips onboarding with sample data.
     private func seedUITestDataIfRequested() {
         guard !didSeed,
@@ -83,6 +92,7 @@ struct RootView: View {
             assertionFailure("Failed to seed UI test data: \(error.localizedDescription)")
         }
     }
+    #endif
 }
 
 enum AppTab: Hashable {
@@ -92,29 +102,36 @@ enum AppTab: Hashable {
 struct MainTabView: View {
     let profile: UserProfile
     @State private var selection: AppTab = MainTabView.initialTab()
+    @State private var toasts = ToastCenter()
 
     private static func initialTab() -> AppTab {
+        #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-uitest-tab-add") { return .add }
         if args.contains("-uitest-tab-profile") { return .profile }
+        #endif
         return .home
     }
 
     var body: some View {
         TabView(selection: $selection) {
-            HomeView(onAddTapped: { selection = .add })
-                .tabItem { Label("Diario", systemImage: "fork.knife") }
-                .tag(AppTab.home)
+            Tab("Diario", systemImage: "fork.knife", value: AppTab.home) {
+                HomeView(onAddTapped: { selection = .add })
+            }
 
-            AddView()
-                .tabItem { Label("Aggiungi", systemImage: "plus") }
-                .tag(AppTab.add)
+            Tab("Aggiungi", systemImage: "plus", value: AppTab.add) {
+                AddView()
+            }
 
-            ProfileView()
-                .tabItem { Label("Profilo", systemImage: "person.crop.circle") }
-                .tag(AppTab.profile)
+            Tab("Profilo", systemImage: "person.crop.circle", value: AppTab.profile) {
+                ProfileView()
+            }
         }
         .tint(.steakTint)
-        .scrollEdgeEffectHidden(true, for: .bottom)
+        .overlay(alignment: .bottom) {
+            // Sits above the floating tab bar; only the capsule itself takes touches.
+            ToastOverlay().padding(.bottom, 72)
+        }
+        .environment(toasts)
     }
 }

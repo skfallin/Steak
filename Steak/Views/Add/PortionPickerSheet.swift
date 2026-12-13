@@ -3,18 +3,32 @@ import SwiftData
 
 struct PortionPickerSheet: View {
     let product: OFFProduct
+    var onAdded: () -> Void = {}
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toast
+
+    private let initialGrams: Double?
+    private let initialMeal: MealType
 
     @State private var portion: FoodPortion
-    @State private var mealType: MealType = MealType.suggested()
+    @State private var mealType: MealType
     @State private var saveError: String?
+    @FocusState private var isAmountFocused: Bool
 
-    init(product: OFFProduct) {
+    init(product: OFFProduct, onAdded: @escaping () -> Void = {}) {
         self.product = product
-        _portion = State(initialValue: FoodPortion(servingGrams: product.servingQuantityGrams))
+        self.onAdded = onAdded
+        let portion = FoodPortion(servingGrams: product.servingQuantityGrams)
+        let meal = MealType.suggested()
+        initialGrams = portion.grams
+        initialMeal = meal
+        _portion = State(initialValue: portion)
+        _mealType = State(initialValue: meal)
     }
+
+    private var isDirty: Bool { grams != initialGrams || mealType != initialMeal }
 
     private var grams: Double? { portion.grams }
 
@@ -60,21 +74,16 @@ struct PortionPickerSheet: View {
                             .pickerStyle(.segmented)
                         }
 
-                        HStack {
-                            Text(portion.unit == .servings ? "Porzioni" : "Quantità")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            TextField(portion.unit == .servings ? "1" : "100", text: $portion.amountText)
-                                .keyboardType(.decimalPad)
-                                .accessibilityLabel(portion.unit == .servings ? "Numero di porzioni" : "Quantità in grammi")
-                                .multilineTextAlignment(.trailing)
-                                .font(.steak(.title3, weight: .semibold).monospacedDigit())
-                                .frame(width: 90)
-                            if portion.unit == .grams {
-                                Text("g")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                        NumericField(
+                            portion.unit == .servings ? "Porzioni" : "Quantità",
+                            text: $portion.amountText,
+                            suffix: portion.unit == .grams ? "g" : "",
+                            spokenUnit: portion.unit == .grams ? "grammi" : "",
+                            prompt: portion.unit == .servings ? "1" : "100"
+                        )
+                        .font(.steak(.title3, weight: .semibold).monospacedDigit())
+                        .focused($isAmountFocused)
+                        .labeledContentStyle(.stackedAtAccessibilitySizes)
 
                         if let serving = portion.servingGrams {
                             VStack(alignment: .leading, spacing: 4) {
@@ -91,18 +100,14 @@ struct PortionPickerSheet: View {
                     .padding(18)
                     .steakPanel(radius: 20)
 
-                    previewCard
+                    NutritionPreview(calories: scaled.calories, protein: scaled.protein, carbs: scaled.carbs, fat: scaled.fat)
 
-                    Picker("Pasto", selection: $mealType) {
-                        ForEach(MealType.allCases) { meal in
-                            Label(meal.label, systemImage: meal.icon).tag(meal)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    MealPicker(selection: $mealType)
                 }
                 .padding(20)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
             // Pinned so the action stays visible at the medium detent.
             .safeAreaInset(edge: .bottom) {
                 addButton
@@ -111,11 +116,15 @@ struct PortionPickerSheet: View {
                     .background(Theme.paper)
             }
             .background(Theme.paper)
-            .navigationTitle("Aggiungi alimento")
+            .navigationTitle("Aggiungi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Annulla") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    CancelButton(isDirty: isDirty) { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Fine") { isAmountFocused = false }
                 }
             }
         }
@@ -127,6 +136,7 @@ struct PortionPickerSheet: View {
         } message: {
             Text(saveError ?? "Controlla porzione e valori nutrizionali, poi riprova.")
         }
+        .interactiveDismissDisabled(isDirty)
     }
 
     private var header: some View {
@@ -137,51 +147,19 @@ struct PortionPickerSheet: View {
             if !product.brand.isEmpty {
                 Text(product.brand)
                     .font(.steak(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         .padding(.top, 4)
-    }
-
-    private var previewCard: some View {
-        VStack(spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(scaled.calories.kcalText)
-                    .font(.steakNumber(.largeTitle).monospacedDigit())
-                    .contentTransition(.numericText())
-                Text("kcal")
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .animation(.smooth, value: scaled.calories)
-
-            HStack(spacing: 0) {
-                macroPill("P", value: scaled.protein, color: Theme.proteinColor)
-                macroPill("C", value: scaled.carbs, color: Theme.carbsColor)
-                macroPill("G", value: scaled.fat, color: Theme.fatColor)
-            }
-        }
-        .padding(18)
-        .steakPanel(fill: Theme.blush, radius: 20)
-    }
-
-    private func macroPill(_ label: String, value: Double, color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(label)
-                .font(.steak(.subheadline))
-                .foregroundStyle(color)
-            Text("\(value.gramsText) g")
-                .font(.steak(.subheadline, weight: .semibold).monospacedDigit())
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var addButton: some View {
         Button(action: addEntry) {
             Label("Aggiungi a \(mealType.label)", systemImage: "plus")
                 .font(.steak(.headline))
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, Layout.small)
+                .frame(maxWidth: .infinity, minHeight: 52) // grows instead of truncating at accessibility sizes
         }
         .buttonStyle(SteakButtonStyle())
         .disabled(!isValidEntry)
@@ -218,6 +196,8 @@ struct PortionPickerSheet: View {
         modelContext.insert(entry)
         do {
             try modelContext.save()
+            toast.showAdded(entry)
+            onAdded()
             dismiss()
         } catch {
             modelContext.rollback()

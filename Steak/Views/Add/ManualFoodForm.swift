@@ -4,6 +4,7 @@ import SwiftData
 struct ManualFoodForm: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toast
 
     @State private var name = ""
     @State private var brand = ""
@@ -14,13 +15,28 @@ struct ManualFoodForm: View {
     @State private var fatText = ""
     @State private var mealType: MealType = MealType.suggested()
     @State private var saveError: String?
+    @FocusState private var focus: Field?
     private let barcode: String?
+    private let prefillName: String
+    private let prefillBrand: String
+
+    private enum Field: CaseIterable {
+        case name, brand, grams, calories, protein, carbs, fat
+    }
 
     /// `prefill` carries what a scan already knows: barcode and, when available, name and brand.
     init(prefill: OFFProduct? = nil) {
-        _name = State(initialValue: prefill?.name ?? "")
-        _brand = State(initialValue: prefill?.brand ?? "")
+        prefillName = prefill?.name ?? ""
+        prefillBrand = prefill?.brand ?? ""
+        _name = State(initialValue: prefillName)
+        _brand = State(initialValue: prefillBrand)
         barcode = prefill.flatMap { $0.barcode.isEmpty ? nil : $0.barcode }
+    }
+
+    /// Typed by the user: what a scan prefilled does not count.
+    private var isDirty: Bool {
+        name != prefillName || brand != prefillBrand
+            || ![amountText, kcalText, proteinText, carbsText, fatText].allSatisfy(\.isEmpty)
     }
 
     private var draft: ManualDraft? {
@@ -53,44 +69,57 @@ struct ManualFoodForm: View {
                 Group {
                 Section("Alimento") {
                     TextField("Nome", text: $name)
+                        .focused($focus, equals: .name)
                     TextField("Marca (facoltativa)", text: $brand)
+                        .focused($focus, equals: .brand)
                 }
 
                 Section("Quantità") {
-                    TextField("Grammi mangiati (facoltativo)", text: $amountText)
-                        .keyboardType(.decimalPad)
+                    NumericField("Grammi", text: $amountText, suffix: "g", spokenUnit: "grammi", prompt: "Facoltativo")
+                        .focused($focus, equals: .grams)
                 }
 
                 Section("Valori per questa quantità") {
-                    nutritionRow("Calorie", text: $kcalText, suffix: "kcal")
-                    nutritionRow("Proteine", text: $proteinText, suffix: "g")
-                    nutritionRow("Carboidrati", text: $carbsText, suffix: "g")
-                    nutritionRow("Grassi", text: $fatText, suffix: "g")
+                    NumericField("Calorie", text: $kcalText, suffix: "kcal", spokenUnit: "chilocalorie")
+                        .focused($focus, equals: .calories)
+                    NumericField("Proteine", text: $proteinText, suffix: "g", spokenUnit: "grammi")
+                        .focused($focus, equals: .protein)
+                    NumericField("Carboidrati", text: $carbsText, suffix: "g", spokenUnit: "grammi")
+                        .focused($focus, equals: .carbs)
+                    NumericField("Grassi", text: $fatText, suffix: "g", spokenUnit: "grammi")
+                        .focused($focus, equals: .fat)
                 }
 
                 Section("Pasto") {
-                    Picker("Pasto", selection: $mealType) {
-                        ForEach(MealType.allCases) { meal in
-                            Label(meal.label, systemImage: meal.icon).tag(meal)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    MealPicker(selection: $mealType)
+                        .labelsHidden() // the section header already says "Pasto"
                 }
                 }
                 .listRowBackground(Theme.surface)
             }
+            .submitLabel(.next)
+            .onSubmit(focusNext)
             .steakForm()
             .scrollDismissesKeyboard(.immediately)
+            .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
+            .onAppear { focus = .name }
             .navigationTitle("Nuovo alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Annulla") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    CancelButton(isDirty: isDirty) { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Aggiungi") { addEntry() }
                         .font(.steak(.body, weight: .semibold))
+                        .navBarButtonTextSize()
+                        // The root ink foreground style turns off the system's disabled dimming.
+                        .foregroundStyle(Theme.ink.opacity(draft == nil ? 0.35 : 1))
                         .disabled(draft == nil)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Fine") { focus = nil }
                 }
             }
         }
@@ -102,19 +131,14 @@ struct ManualFoodForm: View {
         } message: {
             Text(saveError ?? "Controlla quantità e valori nutrizionali, poi riprova.")
         }
+        .interactiveDismissDisabled(isDirty)
     }
 
-    private func nutritionRow(_ label: String, text: Binding<String>, suffix: String) -> some View {
-        HStack {
-            Text(label)
-            Spacer()
-            TextField("0", text: text)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 90)
-            Text(suffix)
-                .foregroundStyle(.secondary)
-        }
+    /// Return moves to the next field; the last one closes the keyboard.
+    private func focusNext() {
+        guard let focus, let index = Field.allCases.firstIndex(of: focus) else { return }
+        let next = Field.allCases.index(after: index)
+        self.focus = next < Field.allCases.endIndex ? Field.allCases[next] : nil
     }
 
     private func parseRequired(_ text: String) -> Double? {
@@ -123,12 +147,8 @@ struct ManualFoodForm: View {
     }
 
     private func parseOptional(_ text: String) -> Double? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return 0 }
-        guard let value = Double(trimmed.replacingOccurrences(of: ",", with: ".")), value.isFinite else {
-            return nil
-        }
-        return value
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
+        return Units.parseDecimal(text)
     }
 
     private func addEntry() {
@@ -152,6 +172,7 @@ struct ManualFoodForm: View {
         modelContext.insert(entry)
         do {
             try modelContext.save()
+            toast.showAdded(entry)
             dismiss()
         } catch {
             modelContext.rollback()

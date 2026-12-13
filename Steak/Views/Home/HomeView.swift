@@ -3,120 +3,176 @@ import SwiftData
 
 struct HomeView: View {
     let onAddTapped: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    @State private var persistenceError: String?
-    @State private var openEntryID: UUID?
-    @State private var entryBeingEdited: FoodEntry?
-    @State private var isChoosingExport = false
-    @State private var sharedImage: ShareImage?
-    @State private var exportFailed = false
-    @ScaledMetric(relativeTo: .headline) private var exportButtonSize = 44
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var lastActive = Date.now
+    @State private var isPickingDay = false
 
-    @Query(sort: \FoodEntry.createdAt, order: .reverse)
-    private var allEntries: [FoodEntry]
-
-    @Query private var profiles: [UserProfile]
-
-    private var profile: UserProfile? { profiles.first }
-
-    private var todayEntries: [FoodEntry] {
-        allEntries.filter { Calendar.current.isDateInToday($0.day) }
-    }
-
-    private var consumed: Double {
-        finiteSum(todayEntries.map(\.calories))
-    }
-
-    private var totals: (protein: Double, carbs: Double, fat: Double) {
-        (
-            finiteSum(todayEntries.map(\.protein)),
-            finiteSum(todayEntries.map(\.carbs)),
-            finiteSum(todayEntries.map(\.fat))
-        )
-    }
+    private var isShowingToday: Bool { Calendar.current.isDateInToday(selectedDay) }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                AtmosphericBackground()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Layout.xxLarge) {
-                        dailyHeader
-                        ringCard
-                        macroCard
-                        mealsSection
+            DiaryList(day: selectedDay, onAddTapped: onAddTapped)
+                .navigationTitle("steak.")
+                .navigationBarTitleDisplayMode(.large)
+                .navigationSubtitle(DayNavigation.subtitle(for: selectedDay))
+                .toolbar {
+                    if !isShowingToday {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Oggi") { selectedDay = Calendar.current.startOfDay(for: .now) }
+                        }
                     }
-                    .padding(.horizontal, Layout.xLarge)
-                    .padding(.top, Layout.large)
-                    .padding(.bottom, Layout.xxLarge)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Scegli il giorno", systemImage: "calendar") { isPickingDay = true }
+                            .popover(isPresented: $isPickingDay) { dayPicker }
+                    }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-            }
-            .toolbar(.hidden, for: .navigationBar)
         }
-        .alert("Eliminazione non riuscita", isPresented: Binding(
-            get: { persistenceError != nil },
-            set: { if !$0 { persistenceError = nil } }
-        )) {
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                selectedDay = DayNavigation.dayAfterBecomingActive(selected: selectedDay, lastActive: lastActive)
+                // Also after .inactive (Control Center, calls): a stale value would pull a browsed day back to today.
+                lastActive = .now
+            case .background:
+                lastActive = .now
+            default:
+                break
+            }
+        }
+        // Midnight in the foreground: whoever was on "today" moves to the new today.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            selectedDay = DayNavigation.dayAfterBecomingActive(selected: selectedDay, lastActive: .now.addingTimeInterval(-60))
+            lastActive = .now
+        }
+    }
+
+    private var dayPicker: some View {
+        DatePicker(
+            "Scegli il giorno",
+            selection: Binding(
+                get: { selectedDay },
+                set: {
+                    selectedDay = Calendar.current.startOfDay(for: $0)
+                    isPickingDay = false
+                }
+            ),
+            in: ...Date.now,
+            displayedComponents: .date
+        )
+        .datePickerStyle(.graphical)
+        .labelsHidden()
+        .environment(\.locale, Locale(identifier: "it_IT"))
+        .padding()
+        .frame(minWidth: 320)
+        .presentationCompactAdaptation(.popover)
+    }
+}
+
+/// The diary of one day: summary cards, then one section per meal with swipeable rows.
+private struct DiaryList: View {
+    let day: Date
+    let onAddTapped: () -> Void
+
+    @Environment(ToastCenter.self) private var toast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .headline) private var mealIconWidth: CGFloat = 24
+
+    @Query private var entries: [FoodEntry]
+    @Query private var profiles: [UserProfile]
+
+    @State private var persistenceFailure: PersistenceFailure?
+    @State private var entryBeingEdited: FoodEntry?
+
+    init(day: Date, onAddTapped: @escaping () -> Void) {
+        self.day = day
+        self.onAddTapped = onAddTapped
+        let range = DayNavigation.range(of: day)
+        let start = range.lowerBound
+        let end = range.upperBound
+        _entries = Query(
+            filter: #Predicate<FoodEntry> { $0.day >= start && $0.day < end },
+            sort: \.createdAt,
+            order: .reverse
+        )
+    }
+
+    private var goal: Int { profiles.first?.dailyCalorieGoal ?? 2000 }
+    private var isToday: Bool { Calendar.current.isDateInToday(day) }
+
+    var body: some View {
+        let summary = ShareSummary(entries: entries, date: day, scope: .day, goal: goal)
+
+        List {
+            VStack(alignment: .leading, spacing: Layout.xxLarge) {
+                ringCard(summary)
+                macroCard(summary)
+                if entries.isEmpty {
+                    emptyState
+                } else {
+                    mealsTitle
+                }
+            }
+            .padding(.horizontal, Layout.xLarge)
+            .padding(.top, Layout.large)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+
+            ForEach(summary.sections, id: \.meal) { section in
+                Section {
+                    ForEach(section.entries) { entry in
+                        row(entry)
+                    }
+                } header: {
+                    mealHeader(section.meal)
+                }
+                .listSectionSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.paper)
+        .contentMargins(.bottom, Layout.xxLarge, for: .scrollContent)
+        // Opaque edge: the collapsed title must not sit on the red ring card.
+        .scrollEdgeEffectStyle(.hard, for: .top)
+        .alert(
+            persistenceFailure?.title ?? "",
+            isPresented: Binding(
+                get: { persistenceFailure != nil },
+                set: { if !$0 { persistenceFailure = nil } }
+            ),
+            presenting: persistenceFailure
+        ) { _ in
             Button("OK", role: .cancel) {}
-        } message: {
-            Text(persistenceError ?? "L'alimento non è stato eliminato. Riprova.")
+        } message: { failure in
+            Text(failure.message)
         }
         .sheet(item: $entryBeingEdited) { entry in
             EditFoodEntrySheet(entry: entry)
+                .presentationDetents([.medium, .large])
         }
-        .confirmationDialog("Cosa vuoi esportare?", isPresented: $isChoosingExport, titleVisibility: .visible) {
-            Button("Tutta la giornata") { export(.day) }
-            ForEach(MealType.allCases.filter { meal in todayEntries.contains { $0.mealType == meal } }) { meal in
-                Button(meal.label) { export(.meal(meal)) }
-            }
-            Button("Annulla", role: .cancel) {}
-        }
-        .sheet(item: $sharedImage) { shared in
-            ShareSheet(image: shared.image) { sharedImage = nil }
-        }
-        .alert("Esportazione non riuscita", isPresented: $exportFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Non è stato possibile creare l'immagine. Prova a esportare un solo pasto.")
-        }
-    }
-
-    private var dailyHeader: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("steak.")
-                    .font(.steakNumber(.largeTitle))
-                    .foregroundStyle(Color.steakTint)
-                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                    .font(.steak(.subheadline))
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            if !todayEntries.isEmpty {
-                Button { isChoosingExport = true } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(Color.steakTint)
-                        .frame(width: exportButtonSize, height: exportButtonSize)
-                        .steakPanel(radius: exportButtonSize / 2)
+        .toolbar {
+            if !entries.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Condividi", systemImage: "square.and.arrow.up") {
+                        shareLink("Tutta la giornata", systemImage: "fork.knife", scope: .day)
+                        ForEach(summary.sections, id: \.meal) { section in
+                            shareLink(section.meal.label, systemImage: section.meal.icon, scope: .meal(section.meal))
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Esporta come immagine")
-            }
-            if !dynamicTypeSize.isAccessibilitySize {
-                SteakIllustration()
-                    .frame(width: 78)
-                    .rotationEffect(.degrees(12))
             }
         }
     }
 
-    private var ringCard: some View {
+    // MARK: - Summary
+
+    private func ringCard(_ summary: ShareSummary) -> some View {
         VStack(alignment: .leading, spacing: Layout.medium) {
-            CalorieRing(consumed: consumed, goal: Double(profile?.dailyCalorieGoal ?? 2000))
+            CalorieRing(consumed: summary.calories, goal: Double(goal))
                 .frame(maxWidth: .infinity)
                 .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 218)
 
@@ -124,9 +180,9 @@ struct HomeView: View {
 
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: Layout.large) { dailyStats }
+                    VStack(alignment: .leading, spacing: Layout.large) { dailyStats(summary) }
                 } else {
-                    HStack(spacing: Layout.medium) { dailyStats }
+                    HStack(spacing: Layout.medium) { dailyStats(summary) }
                 }
             }
             .foregroundStyle(.white)
@@ -135,88 +191,82 @@ struct HomeView: View {
         .steakPanel(fill: .steakAccent, radius: 28, raised: true)
     }
 
-    private var dailyStats: some View {
+    private func dailyStats(_ summary: ShareSummary) -> some View {
         Group {
-            statLine(label: "Assunte", value: consumed.kcalText)
-            statLine(label: "Obiettivo", value: Double(profile?.dailyCalorieGoal ?? 2000).kcalText)
+            statLine(label: "Assunte", value: summary.calories)
+            statLine(label: "Obiettivo", value: Double(goal))
         }
     }
 
-    private func statLine(label: String, value: String) -> some View {
+    private func statLine(label: String, value: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.steak(.subheadline))
                 .foregroundStyle(.white.opacity(0.85))
-            Text("\(value) kcal")
+            Text("\(value.kcalText) kcal")
                 .font(.steakNumber(.title3).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .contentTransition(.numericText(value: value))
+                .animation(reduceMotion ? nil : .smooth, value: value)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var macroCard: some View {
-        let goal = profile?.dailyCalorieGoal ?? 2000
+    private func macroCard(_ summary: ShareSummary) -> some View {
         let targets = CalorieCalculator.macroTargets(totalCalories: goal)
-        let t = totals
 
         return VStack(alignment: .leading, spacing: Layout.large) {
-            Text("Macro")
-                .font(.steak(.title2, weight: .bold))
+            HStack(alignment: .center) {
+                SectionHeader("Macro")
+                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize {
+                    SteakIllustration()
+                        .frame(width: 56)
+                        .rotationEffect(.degrees(12))
+                }
+            }
 
             VStack(spacing: Layout.medium) {
-                MacroBar(label: "Proteine", value: t.protein, target: targets.protein, color: Theme.proteinColor)
-                MacroBar(label: "Carboidrati", value: t.carbs, target: targets.carbs, color: Theme.carbsColor)
-                MacroBar(label: "Grassi", value: t.fat, target: targets.fat, color: Theme.fatColor)
+                MacroBar(label: "Proteine", value: summary.protein, target: targets.protein, color: Theme.proteinColor)
+                MacroBar(label: "Carboidrati", value: summary.carbs, target: targets.carbs, color: Theme.carbsColor)
+                MacroBar(label: "Grassi", value: summary.fat, target: targets.fat, color: Theme.fatColor)
             }
         }
         .padding(Layout.xLarge)
         .steakPanel(radius: 20)
     }
 
-    private var mealsSection: some View {
-        VStack(alignment: .leading, spacing: Layout.large) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Pasti di oggi")
-                    .font(.steak(.title2, weight: .bold))
-                Spacer()
-                if !todayEntries.isEmpty {
-                    Text(todayEntries.count == 1 ? "1 voce" : "\(todayEntries.count) voci")
-                        .font(.steak(.caption))
-                        .foregroundStyle(Theme.muted)
-                }
-            }
-
-            if todayEntries.isEmpty {
-                emptyState
-            } else {
-                ForEach(MealType.allCases, id: \.self) { meal in
-                    let entries = todayEntries.filter { $0.mealType == meal }
-                        .sorted { $0.createdAt > $1.createdAt }
-                    if !entries.isEmpty {
-                        mealGroup(meal, entries: entries)
-                    }
-                }
-            }
+    private var mealsTitle: some View {
+        HStack(alignment: .firstTextBaseline) {
+            SectionHeader(isToday ? "Pasti di oggi" : "Pasti")
+            Spacer()
+            Text(entries.count == 1 ? "1 voce" : "\(entries.count) voci")
+                .font(.steak(.caption))
+                .foregroundStyle(Theme.muted)
         }
     }
 
     private var emptyState: some View {
         VStack(spacing: Layout.medium) {
             SteakIllustration().frame(width: 96)
-            Text("Oggi non hai registrato niente")
+            Text(isToday ? "Oggi non hai registrato niente" : "Nessun alimento registrato")
                 .font(.steak(.title3, weight: .semibold))
-            Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
-                .font(.steak(.subheadline))
-                .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
-            Button(action: onAddTapped) {
-                Label("Aggiungi alimento", systemImage: "plus")
-                    .font(.steak(.subheadline, weight: .semibold))
+            // Adds always go to today: on another day the prompt and button would mislead.
+            if isToday {
+                Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
+                    .font(.steak(.subheadline))
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                Button(action: onAddTapped) {
+                    Label("Aggiungi alimento", systemImage: "plus")
+                        .font(.steak(.subheadline, weight: .semibold))
+                }
+                .buttonStyle(SteakButtonStyle())
+                .tint(.steakTint)
+                .padding(.top, Layout.small)
             }
-            .buttonStyle(SteakButtonStyle())
-            .tint(.steakTint)
-            .padding(.top, Layout.small)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Layout.section)
@@ -224,200 +274,107 @@ struct HomeView: View {
         .steakPanel(fill: Theme.blush, radius: 20)
     }
 
-    private func mealGroup(_ meal: MealType, entries: [FoodEntry]) -> some View {
-        VStack(alignment: .leading, spacing: Layout.small) {
-            Label(meal.label, systemImage: meal.icon)
-                .font(.steak(.headline))
-                .foregroundStyle(Color.steakTint)
-                .padding(.leading, 4)
-
-            VStack(spacing: Layout.small) {
-                ForEach(entries) { entry in
-                    entryRow(entry)
-                }
-            }
+    /// Pinned header: opaque and full width so rows scrolling under it stay hidden.
+    private func mealHeader(_ meal: MealType) -> some View {
+        HStack(spacing: Layout.small) {
+            Image(systemName: meal.icon)
+                .frame(width: mealIconWidth)
+                .accessibilityHidden(true)
+            Text(meal.label)
+                .textCase(nil)
         }
+        .font(.steak(.headline))
+        .foregroundStyle(Color.steakTint)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Layout.xLarge + Layout.xSmall)
+        .padding(.trailing, Layout.xLarge)
+        .padding(.top, Layout.small)
+        .padding(.bottom, Layout.xSmall)
+        .background(Theme.paper)
+        .listRowInsets(EdgeInsets())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(meal.label)
+        .accessibilityAddTraits(.isHeader)
     }
 
-    private func entryRow(_ entry: FoodEntry) -> some View {
-        FoodEntrySwipeRow(
-            isOpen: openEntryID == entry.id,
-            onOpen: { openEntryID = entry.id },
-            onClose: { openEntryID = nil },
-            onEdit: {
-                openEntryID = nil
-                entryBeingEdited = entry
-            },
-            onDelete: {
-                openEntryID = nil
-                delete(entry)
-            }
+    // MARK: - Rows
+
+    private func row(_ entry: FoodEntry) -> some View {
+        // The clear row background and the opaque card hide the system highlight, so the row gives its own press feedback.
+        Button { entryBeingEdited = entry } label: {
+            FoodEntryRow(entry: entry)
+                .foregroundStyle(Theme.ink) // keeps the row from taking the tint
+        }
+        .buttonStyle(PressableRowStyle())
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
+        .contextMenu {
+            Button("Modifica", systemImage: "pencil") { entryBeingEdited = entry }
+            Button("Elimina", systemImage: "trash", role: .destructive) { delete(entry) }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button("Elimina", systemImage: "trash", role: .destructive) { delete(entry) }
+            Button("Modifica", systemImage: "pencil") { entryBeingEdited = entry }
+                .tint(.gray) // steakTint reads as the same red as Elimina
+        }
+        .listRowInsets(EdgeInsets(
+            top: Layout.xSmall, leading: Layout.xLarge, bottom: Layout.xSmall, trailing: Layout.xLarge
+        ))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    // MARK: - Actions
+
+    /// Builds only the summary: the PNG is rendered when the share sheet asks for it.
+    private func shareLink(_ title: String, systemImage: String, scope: ShareScope) -> some View {
+        let summary = ShareSummary(entries: entries, date: day, scope: scope, goal: goal)
+        // The preview is a cheap 1x render; the payload keeps the full 3x → 2x → 1x quality.
+        return ShareLink(
+            item: ShareCardImage(summary: summary),
+            preview: SharePreview(title, image: ShareCardImage(summary: summary, scales: [1]))
         ) {
-            entryCard(entry)
+            Label(title, systemImage: systemImage)
         }
-    }
-
-    private func entryCard(_ entry: FoodEntry) -> some View {
-        HStack(spacing: Layout.medium) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name)
-                    .font(.steak(.body))
-                    .lineLimit(1)
-                if !entry.brand.isEmpty {
-                    Text(entry.brand)
-                        .font(.steak(.caption))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                }
-                Text(entry.portionText)
-                    .font(.steak(.caption).monospacedDigit())
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Text("\(entry.calories.kcalText)")
-                .font(.steakNumber(.headline, weight: .semibold).monospacedDigit())
-            Text("kcal")
-                .font(.steak(.caption2))
-                .foregroundStyle(Theme.muted)
-        }
-        .padding(.horizontal, Layout.large)
-        .padding(.vertical, Layout.medium)
-        .steakPanel(radius: 16)
-    }
-
-    private func export(_ scope: ShareScope) {
-        let summary = ShareSummary(
-            entries: todayEntries, date: .now, scope: scope, goal: profile?.dailyCalorieGoal ?? 2000
-        )
-        // A very long card can exceed the GPU texture limit at 3x: retry smaller before giving up.
-        for scale in [3.0, 2.0, 1.0] {
-            let renderer = ImageRenderer(content: ShareCard(summary: summary))
-            renderer.scale = scale
-            if let image = renderer.uiImage {
-                sharedImage = ShareImage(image: image)
-                return
-            }
-        }
-        exportFailed = true
     }
 
     private func delete(_ entry: FoodEntry) {
         guard let context = entry.modelContext else { return }
-        context.delete(entry)
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            persistenceError = "L'alimento non è stato eliminato. Riprova."
+        let snapshot = FoodEntrySnapshot(entry)
+        let failed = withAnimation(reduceMotion ? nil : .smooth) {
+            context.delete(entry)
+            do {
+                try context.save()
+                return false
+            } catch {
+                context.rollback()
+                return true
+            }
         }
+        if failed {
+            persistenceFailure = .delete
+            return
+        }
+        // The overlay plays the warning haptic: no sensoryFeedback here.
+        // VoiceOver users need time to reach "Annulla".
+        toast.show("Eliminato", style: .warning, undo: {
+            withAnimation(reduceMotion ? nil : .smooth) {
+                context.insert(snapshot.makeEntry())
+                do {
+                    try context.save()
+                } catch {
+                    context.rollback()
+                    toast.show("Ripristino non riuscito", style: .warning)
+                }
+            }
+        }, duration: ToastCenter.undoDuration)
     }
 }
 
-private struct FoodEntrySwipeRow<Content: View>: View {
-    private let revealWidth: CGFloat = 144
+private struct PersistenceFailure {
+    let title: String
+    let message: String
 
-    let isOpen: Bool
-    let onOpen: () -> Void
-    let onClose: () -> Void
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-    @ViewBuilder let content: () -> Content
-
-    @State private var dragOffset: CGFloat = 0
-    @State private var isHorizontalDrag: Bool?
-
-    private var cardOffset: CGFloat {
-        isHorizontalDrag == true ? dragOffset : (isOpen ? -revealWidth : 0)
-    }
-
-    var body: some View {
-        ZStack(alignment: .trailing) {
-            actionButtons
-
-            content()
-                .offset(x: cardOffset)
-                .accessibilityAction(named: Text("Modifica")) {
-                    onEdit()
-                }
-                .accessibilityAction(named: Text("Elimina")) {
-                    onDelete()
-                }
-                .simultaneousGesture(swipeGesture)
-        }
-        .frame(maxWidth: .infinity)
-        .clipped()
-        .animation(.snappy, value: isOpen)
-    }
-
-    private var actionButtons: some View {
-        HStack(spacing: 8) {
-            actionButton(
-                title: "Modifica",
-                icon: "pencil",
-                color: .steakTint,
-                action: onEdit
-            )
-            actionButton(
-                title: "Elimina",
-                icon: "trash",
-                color: .red,
-                action: onDelete
-            )
-        }
-        .frame(width: revealWidth, alignment: .trailing)
-        .allowsHitTesting(isOpen)
-        .accessibilityHidden(!isOpen)
-    }
-
-    private func actionButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.subheadline.weight(.bold))
-                Text(title)
-                    .font(.steak(.caption2, weight: .semibold))
-            }
-            .frame(width: 68, height: 48)
-            .background(color.opacity(0.28), in: .rect(cornerRadius: 14))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(color)
-        .accessibilityLabel(title)
-        .accessibilityHint("\(title) questa voce")
-    }
-
-    private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { value in
-                if isHorizontalDrag == nil {
-                    let horizontal = abs(value.translation.width)
-                    let vertical = abs(value.translation.height)
-                    if horizontal > 4 || vertical > 4 {
-                        isHorizontalDrag = horizontal > vertical
-                    }
-                }
-
-                guard isHorizontalDrag == true else { return }
-                let initialOffset = isOpen ? -revealWidth : 0
-                dragOffset = min(0, max(-revealWidth, initialOffset + value.translation.width))
-            }
-            .onEnded { value in
-                defer {
-                    isHorizontalDrag = nil
-                    dragOffset = 0
-                }
-
-                guard isHorizontalDrag == true else { return }
-                let initialOffset = isOpen ? -revealWidth : 0
-                let predictedOffset = min(
-                    0,
-                    max(-revealWidth, initialOffset + value.predictedEndTranslation.width)
-                )
-                if predictedOffset < -revealWidth / 2 {
-                    onOpen()
-                } else {
-                    onClose()
-                }
-            }
-    }
+    static let delete = PersistenceFailure(
+        title: "Eliminazione non riuscita", message: "L'alimento non è stato eliminato. Riprova."
+    )
 }
