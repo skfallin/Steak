@@ -68,9 +68,10 @@ struct ShareSummary {
 
 extension FoodEntry {
     /// A photo dish with no estimate to show yet: the export leaves it out instead of printing 0 kcal.
+    /// A dish that already has ingredients keeps counting, as its diary row does.
     var isAwaitingEstimate: Bool {
-        guard origin == .photoAI, let status = analysis?.status else { return false }
-        return [.queued, .analyzing, .needsDetail, .failed].contains(status)
+        guard origin == .photoAI, let analysis, analysis.ingredients.isEmpty else { return false }
+        return [.queued, .analyzing, .needsDetail, .failed].contains(analysis.status)
     }
 }
 
