@@ -262,8 +262,15 @@ private struct ConfirmReview: View {
                 }
                 // By index: ingredient ids come from the model and may repeat.
                 ForEach(ingredients.indices, id: \.self) { i in
-                    NumericField(ingredientLabel(i), text: gramsBinding(i), suffix: "g", spokenUnit: "grammi")
-                        .focused($focus, equals: .grams(i))
+                    let macros = ingredientMacros(i)
+                    VStack(alignment: .leading, spacing: Layout.xSmall) {
+                        NumericField(ingredientLabel(i), text: gramsBinding(i), suffix: "g", spokenUnit: "grammi", spokenDetail: macros?.spoken ?? "")
+                            .focused($focus, equals: .grams(i))
+                        macros?.text
+                            .font(.steak(.footnote).monospacedDigit())
+                            .foregroundStyle(Theme.muted)
+                            .accessibilityHidden(true) // read as part of the field
+                    }
                 }
             }
             .listRowBackground(Theme.surface)
@@ -397,6 +404,22 @@ private struct ConfirmReview: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         }
+    }
+
+    /// This ingredient's own kcal and macros from the grams typed now; nil while the field is not a valid quantity.
+    private func ingredientMacros(_ i: Int) -> (text: Text, spoken: String)? {
+        guard isValidGrams(gramsTexts[i]), let grams = Units.parseDecimal(gramsTexts[i]) else { return nil }
+        let item = ingredients[i], factor = grams / 100
+        let (kcal, p, c, f) = (item.kcalPer100g * factor, item.proteinPer100g * factor, item.carbsPer100g * factor, item.fatPer100g * factor)
+        // Non-breaking spaces: at large text sizes the line wraps between macros, never inside one.
+        func part(_ tag: String, _ value: Double, _ color: Color) -> Text {
+            Text(tag).foregroundStyle(color).fontWeight(.bold) + Text("\u{A0}\(value.gramsText)\u{A0}g")
+        }
+        let text = Text("\(kcal.kcalText)\u{A0}kcal").font(.steakNumber(.footnote, weight: .semibold)) + Text("  ·  ")
+            + part("P", p, Theme.proteinColor) + Text("  ·  ")
+            + part("C", c, Theme.carbsColor) + Text("  ·  ")
+            + part("G", f, Theme.fatColor)
+        return (text, "\(kcal.kcalText) chilocalorie, proteine \(p.gramsText) grammi, carboidrati \(c.gramsText) grammi, grassi \(f.gramsText) grammi")
     }
 
     private func ingredientLabel(_ i: Int) -> String {

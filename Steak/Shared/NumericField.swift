@@ -12,6 +12,8 @@ struct NumericField: View {
     private let spokenUnit: String
     private let keyboard: UIKeyboardType
     private let prompt: String
+    /// Extra spoken words after the value (e.g. a row's macros), so a caption under the field reads as part of it.
+    private let spokenDetail: String
 
     @FocusState private var isFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -22,7 +24,8 @@ struct NumericField: View {
         suffix: String = "",
         spokenUnit: String = "",
         keyboard: UIKeyboardType = .decimalPad,
-        prompt: String = "0"
+        prompt: String = "0",
+        spokenDetail: String = ""
     ) {
         self.label = label
         _text = text
@@ -30,6 +33,7 @@ struct NumericField: View {
         self.spokenUnit = spokenUnit
         self.keyboard = keyboard
         self.prompt = prompt
+        self.spokenDetail = spokenDetail
     }
 
     var body: some View {
@@ -67,7 +71,7 @@ struct NumericField: View {
 
     private var spokenValue: String {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, !spokenUnit.isEmpty else { return value }
-        return "\(value) \(spokenUnit)"
+        let spoken = value.isEmpty || spokenUnit.isEmpty ? value : "\(value) \(spokenUnit)"
+        return spokenDetail.isEmpty ? spoken : "\(spoken), \(spokenDetail)"
     }
 }
