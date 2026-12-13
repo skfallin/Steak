@@ -1,17 +1,23 @@
 import SwiftUI
 import SwiftData
 
-@main
-struct SteakApp: App {
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
-    let container: ModelContainer
-
-    init() {
+/// Single app-wide container, shared by the UI and the background analysis engine.
+enum SteakStore {
+    static let shared: ModelContainer = {
         do {
-            container = try ModelContainer(for: UserProfile.self, FoodEntry.self)
+            return try ModelContainer(for: UserProfile.self, FoodEntry.self, DishAnalysis.self)
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
+    }()
+}
+
+@main
+struct SteakApp: App {
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    let container = SteakStore.shared
+
+    init() {
         AppFonts.register()
         // Navigation bar titles are UIKit-drawn and ignore SwiftUI fonts.
         UINavigationBar.appearance().largeTitleTextAttributes = [.font: AppFonts.uiFont(.largeTitle, weight: 700)]

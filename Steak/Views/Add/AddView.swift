@@ -13,6 +13,8 @@ final class AddViewModel {
     /// Last submitted query; nil until the first search.
     var lastSearchedTerm: String?
     var selectedProduct: OFFProduct?
+    /// Where `selectedProduct` came from; set together with it.
+    var selectedOrigin: FoodEntryOrigin = .search
     var showManualForm = false
     var manualPrefill: OFFProduct?
     /// Scanned product without usable nutrition data.
@@ -141,6 +143,7 @@ final class AddViewModel {
 
         if let product = found?.hasNutrition == true ? found : fallback {
             scanFoundCount += 1
+            selectedOrigin = .barcode
             selectedProduct = product
             barcodeLog("lookup succeeded: \(barcode)")
             return
@@ -296,7 +299,7 @@ struct AddView: View {
         return screen
         .sheet(item: $vm.selectedProduct) { product in
             // Search stays open under the sheet: cancelling returns to the same results, adding closes it.
-            PortionPickerSheet(product: product, onAdded: { isSearchPresented = false })
+            PortionPickerSheet(product: product, origin: vm.selectedOrigin, onAdded: { isSearchPresented = false })
                 .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
                 .onDisappear { vm.resumeScanner() }
         }
@@ -418,6 +421,7 @@ struct AddView: View {
                 ForEach(vm.results) { product in
                     SearchResultRow(product: product) {
                         isSearchFocused = false // the keyboard would cover the sheet
+                        vm.selectedOrigin = .search
                         vm.selectedProduct = product
                     }
                 }

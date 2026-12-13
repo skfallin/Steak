@@ -167,7 +167,8 @@ struct ManualFoodForm: View {
             fat: draft.fat,
             grams: draft.grams,
             servingLabel: "",
-            mealType: mealType
+            mealType: mealType,
+            origin: .manual
         )
         modelContext.insert(entry)
         do {
