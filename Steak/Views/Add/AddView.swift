@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import AVFoundation
+import PhotosUI
 
 @MainActor
 @Observable
@@ -169,7 +170,17 @@ final class AddViewModel {
 }
 
 struct AddView: View {
+    /// Called once photos are queued for analysis; the tab view moves to Oggi.
+    var onPhotoSubmitted: () -> Void = {}
+
     @State private var vm = AddViewModel()
+    @State private var isCameraPresented = false
+    @State private var isLibraryPresented = false
+    @State private var libraryItems: [PhotosPickerItem] = []
+    @State private var isPreparingPhotos = false
+    @State private var photoBatch: PhotoBatch?
+    @State private var isPhotoSetupPresented = false
+    @State private var photoError: String?
     @State private var cameraStatus: AVAuthorizationStatus = CameraPermission.status
     @State private var isSearchPresented = false
     @FocusState private var isSearchFocused: Bool
@@ -187,6 +198,11 @@ struct AddView: View {
             && vm.notFound == nil
             && vm.lookupFailed == nil
             && !vm.showManualForm
+            && !isCameraPresented // the system camera needs the hardware
+            && !isLibraryPresented
+            && !isPreparingPhotos
+            && photoBatch == nil
+            && !isPhotoSetupPresented
             && scenePhase == .active
         let showsCamera = cameraStatus == .authorized
 
@@ -244,6 +260,11 @@ struct AddView: View {
 
                 if isSearchPresented {
                     searchResults
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !isSearchPresented {
+                    photoButtons
                 }
             }
             .navigationTitle("Aggiungi")
@@ -307,6 +328,50 @@ struct AddView: View {
             ManualFoodForm(prefill: vm.manualPrefill)
                 .presentationDetents([.large])
         }
+        .fullScreenCover(isPresented: $isCameraPresented) {
+            SystemCameraPicker { image in
+                isCameraPresented = false
+                if let image { preparePhotos([(image, Date())]) }
+            }
+            .ignoresSafeArea()
+        }
+        .photosPicker(
+            isPresented: $isLibraryPresented,
+            selection: $libraryItems,
+            maxSelectionCount: 10, // shortcut: caps memory and parallel uploads; raise with a streaming import
+            matching: .images,
+            preferredItemEncoding: .compatible
+        )
+        .onChange(of: libraryItems) { _, items in
+            guard !items.isEmpty else { return }
+            libraryItems = []
+            Task { await loadLibraryPhotos(items) }
+        }
+        .sheet(item: $photoBatch) { batch in
+            PhotoContextSheet(batch: batch, onSubmitted: onPhotoSubmitted)
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $isPhotoSetupPresented) {
+            NavigationStack {
+                PhotoAnalysisSettingsView(explanation: "Per analizzare le foto dei piatti scegli un provider e inserisci la tua chiave API in Impostazioni. Con un server locale compatibile OpenAI la chiave è facoltativa.")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Fine") { isPhotoSetupPresented = false }
+                                .font(.steak(.body, weight: .semibold))
+                                .navBarButtonTextSize()
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+        }
+        .alert("Foto non importate", isPresented: Binding(
+            get: { photoError != nil },
+            set: { if !$0 { photoError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(photoError ?? "")
+        }
         .alert(
             "Valori nutrizionali mancanti",
             isPresented: Binding(
@@ -353,6 +418,84 @@ struct AddView: View {
             carbsPer100g: entry.carbs * factor, fatPer100g: entry.fat * factor,
             servingQuantityGrams: nil, servingSizeLabel: nil, quantityLabel: ""
         )
+    }
+
+    // MARK: - Photo entry
+
+    /// Stacked: side by side, "Foto al piatto" truncates on a 6.3" iPhone already at the default text size.
+    /// Capped like the tab bar (with the large content viewer): at AX sizes it would squeeze the scanner status into "…".
+    private var photoButtons: some View {
+        VStack(spacing: Layout.small) { photoButtonPair }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, Layout.large)
+            .padding(.bottom, Layout.small)
+    }
+
+    @ViewBuilder
+    private var photoButtonPair: some View {
+        Button {
+            startPhotoFlow { isCameraPresented = true }
+        } label: {
+            Label("Foto al piatto", systemImage: "camera.fill")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SteakButtonStyle())
+        .disabled(!SystemCameraPicker.isAvailable || isPreparingPhotos)
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityHint("Apri la fotocamera per fotografare un piatto")
+
+        Button {
+            startPhotoFlow { isLibraryPresented = true }
+        } label: {
+            Group {
+                if isPreparingPhotos {
+                    ProgressView()
+                        .accessibilityLabel("Preparo le foto")
+                } else {
+                    Label("Scegli foto", systemImage: "photo.on.rectangle")
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SteakButtonStyle(prominent: false))
+        .disabled(isPreparingPhotos)
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityHint("Importa una o più foto dalla libreria")
+    }
+
+    /// Opens the camera or the library only when a provider is configured; otherwise explains and offers the settings.
+    private func startPhotoFlow(_ open: () -> Void) {
+        let settings = AIProviderSettings.load(from: .standard)
+        let hasKey = KeychainStore().read(account: settings.keychainAccount) != nil
+        if settings.issue(hasKey: hasKey) != nil {
+            isPhotoSetupPresented = true
+        } else {
+            open()
+        }
+    }
+
+    private func loadLibraryPhotos(_ items: [PhotosPickerItem]) async {
+        isPreparingPhotos = true
+        defer { isPreparingPhotos = false }
+        var images: [(UIImage, Date)] = []
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else { continue }
+            images.append((image, DishPhotoStore.shootingDate(of: data) ?? Date()))
+        }
+        preparePhotos(images, skipped: items.count - images.count)
+    }
+
+    private func preparePhotos(_ images: [(UIImage, Date)], skipped: Int = 0) {
+        let drafts = images.compactMap { image, date in
+            DishPhotoStore.prepareJPEG(from: image).flatMap { PhotoDraft(jpeg: $0, date: date) }
+        }
+        if !drafts.isEmpty {
+            // shortcut: photos that fail to load next to good ones are dropped silently; an alert would clash with the sheet.
+            photoBatch = PhotoBatch(photos: drafts)
+        } else if skipped + images.count > 0 {
+            photoError = "Le foto scelte non sono state lette. Riprova o scegline altre."
+        }
     }
 
     // MARK: - Scanner and search results

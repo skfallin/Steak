@@ -11,6 +11,8 @@ struct ProfileView: View {
     @State private var showResetConfirm = false
     @State private var showWipeConfirm = false
     @State private var persistenceError: String?
+    /// "Anthropic · Sonnet 5.5", or nil when the photo analysis is not configured.
+    @State private var photoAnalysisSummary: String?
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -44,6 +46,7 @@ struct ProfileView: View {
             }
         }
         .onAppear(perform: refreshEntryCount)
+        .onAppear { photoAnalysisSummary = AIProviderSettings.currentSummary() }
         // Any save elsewhere (e.g. the undo toast's "Annulla") changes the count.
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in
             refreshEntryCount()
@@ -72,6 +75,7 @@ struct ProfileView: View {
                 profileSection(profile)
                 planSection(profile)
                 unitsSection(profile)
+                photoAnalysisSection
                 dataSection
                 aboutSection
             }
@@ -222,6 +226,22 @@ struct ProfileView: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
+        }
+    }
+
+    private var photoAnalysisSection: some View {
+        Section("Analisi foto") {
+            NavigationLink {
+                PhotoAnalysisSettingsView()
+                    .onDisappear { photoAnalysisSummary = AIProviderSettings.currentSummary() }
+            } label: {
+                VStack(alignment: .leading, spacing: Layout.xSmall) {
+                    Text("Provider AI")
+                    Text(photoAnalysisSummary ?? "Configura un provider AI in Impostazioni per analizzare le foto dei piatti.")
+                        .font(.steak(.subheadline))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
         }
     }
 

@@ -135,7 +135,7 @@ struct MainTabView: View {
             }
 
             Tab("Aggiungi", systemImage: "plus", value: AppTab.add) {
-                AddView()
+                AddView(onPhotoSubmitted: { selection = .home })
             }
 
             Tab("Profilo", systemImage: "person.crop.circle", value: AppTab.profile) {
