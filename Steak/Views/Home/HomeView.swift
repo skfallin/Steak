@@ -101,6 +101,13 @@ private struct DiaryList: View {
     }
 
     private var goal: Int { profiles.first?.dailyCalorieGoal ?? 2000 }
+    /// Every entry by meal, pending photo dishes included: only the export leaves those out.
+    private var diarySections: [ShareSummary.Section] {
+        MealType.allCases.compactMap { meal in
+            let mealEntries = entries.filter { $0.mealType == meal }.sorted { $0.createdAt > $1.createdAt }
+            return mealEntries.isEmpty ? nil : ShareSummary.Section(meal: meal, entries: mealEntries)
+        }
+    }
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
 
     var body: some View {
@@ -123,7 +130,7 @@ private struct DiaryList: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
-            ForEach(summary.sections, id: \.meal) { section in
+            ForEach(diarySections, id: \.meal) { section in
                 Section {
                     ForEach(section.entries) { entry in
                         row(entry)

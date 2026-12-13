@@ -56,8 +56,9 @@ private struct AnalyzingReview: View {
             Section {
                 HStack(spacing: Layout.medium) {
                     ProgressView()
-                    Text(AnalysisStatusBadge.label(analysis.status))
-                        .font(.steak(.headline))
+                    // The title already names the state.
+                    Text("Ti avviso appena la stima è pronta.")
+                        .font(.steak(.body))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -143,6 +144,7 @@ private struct QuestionsReview: View {
                     TextField("Scrivi una risposta", text: $typed[i], axis: .vertical)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 1...4)
                         .focused($focusedQuestion, equals: i)
+                        .accessibilityLabel("Risposta")
                         .onChange(of: typed[i]) { _, text in
                             if !text.isEmpty { chosen[i] = nil } // one answer per question
                         }
@@ -248,40 +250,61 @@ private struct ConfirmReview: View {
         }
     }
 
-    var body: some View {
-        Form {
-            DishPhotoRow(filename: analysis.photoFilename)
-            Section { summary }
-                .listRowBackground(Theme.surface)
+    /// A correction that could not be applied: the estimate is back to confirm, the reason shown under it.
+    private var revisionError: AnalysisError? {
+        guard analysis.status == .toConfirm else { return nil }
+        return analysis.lastErrorCode.flatMap(AnalysisError.init(code:))
+    }
 
-            Section("Ingredienti") {
-                if ingredients.isEmpty {
-                    Text("Nessun ingrediente leggibile. Descrivi il piatto con «No, c'è qualche problema».")
-                        .font(.steak(.subheadline))
-                        .foregroundStyle(Theme.muted)
-                }
-                // By index: ingredient ids come from the model and may repeat.
-                ForEach(ingredients.indices, id: \.self) { i in
-                    let macros = ingredientMacros(i)
-                    VStack(alignment: .leading, spacing: Layout.xSmall) {
-                        NumericField(ingredientLabel(i), text: gramsBinding(i), suffix: "g", spokenUnit: "grammi", spokenDetail: macros?.spoken ?? "")
-                            .focused($focus, equals: .grams(i))
-                        macros?.text
-                            .font(.steak(.footnote).monospacedDigit())
-                            .foregroundStyle(Theme.muted)
-                            .accessibilityHidden(true) // read as part of the field
+    var body: some View {
+        ScrollViewReader { proxy in
+            Form {
+                DishPhotoRow(filename: analysis.photoFilename)
+                Section {
+                    summary
+                } footer: {
+                    if let revisionError {
+                        Label("Stima non aggiornata. \(revisionError.userMessage)", systemImage: "exclamationmark.triangle.fill")
+                            .font(.steak(.footnote))
+                            .foregroundStyle(Color.steakTint)
                     }
                 }
-            }
-            .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.surface)
 
-            Section("Pasto") {
-                MealPicker(selection: $meal)
-                    .labelsHidden() // the section header already says "Pasto"
-            }
-            .listRowBackground(Theme.surface)
+                Section("Ingredienti") {
+                    if ingredients.isEmpty {
+                        Text("Nessun ingrediente leggibile. Descrivi il piatto con «No, c'è qualche problema».")
+                            .font(.steak(.subheadline))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    // By index: ingredient ids come from the model and may repeat.
+                    ForEach(ingredients.indices, id: \.self) { i in
+                        let macros = ingredientMacros(i)
+                        VStack(alignment: .leading, spacing: Layout.xSmall) {
+                            NumericField(ingredientLabel(i), text: gramsBinding(i), suffix: "g", spokenUnit: "grammi", spokenDetail: macros?.spoken ?? "")
+                                .focused($focus, equals: .grams(i))
+                            macros?.text
+                                .font(.steak(.footnote).monospacedDigit())
+                                .foregroundStyle(Theme.muted)
+                                .accessibilityHidden(true) // read as part of the field
+                        }
+                    }
+                }
+                .listRowBackground(Theme.surface)
 
-            correctionSection
+                Section("Pasto") {
+                    MealPicker(selection: $meal)
+                        .labelsHidden() // the section header already says "Pasto"
+                }
+                .listRowBackground(Theme.surface)
+
+                correctionSection
+            }
+            // The form does not lift the correction field over the keyboard by itself.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                guard focus == .correction else { return }
+                withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo("correction", anchor: .bottom) }
+            }
         }
         .steakForm()
         .scrollDismissesKeyboard(.interactively)
@@ -386,19 +409,23 @@ private struct ConfirmReview: View {
                 TextField("Es. era pollo, non maiale", text: $correctionText, axis: .vertical)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 1...4)
                     .focused($focus, equals: .correction)
+                    .accessibilityLabel("Esempio: era pollo, non maiale")
                 Button("Aggiorna stima") { sendCorrection() }
                     .font(.steak(.body, weight: .semibold))
                     .disabled(correctionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .id("correction")
             }
             .listRowBackground(Theme.surface)
         } else {
             Section {
-                Button("No, c'è qualche problema") {
+                Button {
                     withAnimation(reduceMotion ? nil : .smooth) { isCorrecting = true }
                     focus = .correction
+                } label: {
+                    Text("No, c'è qualche problema").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SteakButtonStyle(prominent: false))
-                .frame(maxWidth: .infinity)
+                .padding(.vertical, Layout.xSmall)
                 .accessibilityHint("Apri il campo per correggere la stima")
             }
             .listRowBackground(Color.clear)
@@ -454,6 +481,7 @@ private struct ConfirmReview: View {
         focus = nil
         applyEdits()
         analysis.status = .confirmed
+        analysis.lastErrorCode = nil
         do {
             try modelContext.save()
         } catch {
@@ -569,10 +597,13 @@ private struct DishPhotoRow: View {
     let filename: String
     var isCompact = false
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         Section {
             DishPhoto(filename: filename, maxPixelSize: 900)
-                .frame(height: isCompact ? 160 : 220)
+                // Smaller at accessibility sizes, so the text below stays on screen.
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 120 : (isCompact ? 160 : 220))
                 .frame(maxWidth: .infinity)
                 .listRowInsets(EdgeInsets())
         }

@@ -13,8 +13,9 @@ extension AnalysisError {
         case .localNetworkDenied: "Permesso di rete locale negato. Attivalo per Steak nelle Impostazioni di iOS per usare il server locale."
         case .refused: "Il modello non ha potuto analizzare questa foto. Scatta un'altra foto più chiara o inserisci il piatto a mano."
         case .truncated: "La risposta del modello è arrivata incompleta. Riprova tra poco."
-        case .notFood(let reason): "Non sembra un piatto: \(reason). Scatta un'altra foto o elimina questa voce."
+        case .notFood(let reason): "Non sembra un piatto: \(reason). Elimina questa voce e riprova con un'altra foto."
         case .invalidResponse: "Risposta del modello non leggibile. Riprova oppure cambia modello in Impostazioni."
+        case .unreachable: "Il server non risponde. Controlla che sia acceso e che l'URL base sia giusto, poi riprova."
         case .notConfigured: "Configura un provider AI in Impostazioni per analizzare le foto dei piatti."
         }
     }

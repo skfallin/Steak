@@ -10,6 +10,9 @@ struct FoodEntryRow<Badge: View>: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// A photo still without an estimate: its 0 g / 0 kcal would be noise, the badge carries the state.
+    private var hasValues: Bool { entry.origin != .photoAI || entry.analysis?.ingredients.isEmpty == false }
+
     init(entry: FoodEntry, accessibilityStatus: String? = nil, @ViewBuilder badge: () -> Badge) {
         self.entry = entry
         self.accessibilityStatus = accessibilityStatus
@@ -23,14 +26,14 @@ struct FoodEntryRow<Badge: View>: View {
                 VStack(alignment: .leading, spacing: Layout.small) {
                     details
                     badge // own line: a two-line status beside the kcal would squeeze both
-                    calories
+                    if hasValues { calories }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack(spacing: Layout.medium) {
                     details
                     Spacer()
-                    calories
+                    if hasValues { calories }
                 }
             }
         }
@@ -38,7 +41,7 @@ struct FoodEntryRow<Badge: View>: View {
         .padding(.vertical, Layout.medium)
         .steakPanel(radius: 16)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([entry.accessibilityDescription, accessibilityStatus].compactMap(\.self).joined(separator: ", "))
+        .accessibilityLabel([hasValues ? entry.accessibilityDescription : entry.name, accessibilityStatus].compactMap(\.self).joined(separator: ", "))
         .accessibilityHint(entry.origin == .photoAI ? "Apri la scheda del piatto" : "Modifica l'alimento")
     }
 
@@ -55,9 +58,11 @@ struct FoodEntryRow<Badge: View>: View {
             }
             // Beside the portion, not the kcal: a capsule there would squeeze the name to a few letters.
             HStack(spacing: Layout.small) {
-                Text(entry.portionText)
-                    .font(.steak(.caption).monospacedDigit())
-                    .foregroundStyle(Theme.muted)
+                if hasValues {
+                    Text(entry.portionText)
+                        .font(.steak(.caption).monospacedDigit())
+                        .foregroundStyle(Theme.muted)
+                }
                 if !dynamicTypeSize.isAccessibilitySize { badge }
             }
         }
@@ -128,7 +133,7 @@ struct AnalysisStatusBadge: View {
                     RoundedRectangle(cornerRadius: 10).strokeBorder(isFailure ? Color.steakTint : .clear, lineWidth: 1)
                 }
         case .confirmed:
-            Image(systemName: "sparkles")
+            Image(systemName: "checkmark.seal")
                 .font(.steak(.caption))
                 .foregroundStyle(Color.steakTint)
         }

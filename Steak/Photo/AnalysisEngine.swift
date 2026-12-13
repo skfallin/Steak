@@ -295,8 +295,9 @@ final class AnalysisEngine {
 
     /// Never touches the entry: its values stay as they were.
     private func fail(_ analysis: DishAnalysis, with error: AnalysisError) {
-        let (progress, retryAfter) = AnalysisStateMachine.afterFailure(analysis.progress, error: error)
+        let (progress, retryAfter) = AnalysisStateMachine.afterFailure(analysis.progress, error: error, hasEstimate: !analysis.ingredients.isEmpty)
         analysis.progress = progress
+        if progress.status == .toConfirm { analysis.pendingCorrection = nil } // the failed correction is dropped, the estimate kept
         guard let retryAfter else { return }
         let id = analysis.id
         let due = Date.now.addingTimeInterval(retryAfter)

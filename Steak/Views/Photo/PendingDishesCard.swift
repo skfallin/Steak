@@ -1,9 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Home card listing every dish, on any day, whose analysis waits on the user's answers. Hidden when there is none.
+/// Home card listing every dish, on any day, that waits on the user: answers to give or an estimate to confirm. Hidden when there is none.
 struct PendingDishesCard: View {
-    @Query(filter: #Predicate<DishAnalysis> { $0.statusRaw == "needsDetail" })
+    @Query(filter: #Predicate<DishAnalysis> { $0.statusRaw == "needsDetail" || $0.statusRaw == "toConfirm" })
     private var allAnalyses: [DishAnalysis]
     // An analysis without its entry is an orphan the engine removes at launch: nothing to show or open.
     private var analyses: [DishAnalysis] { allAnalyses.filter { $0.entry != nil } }
@@ -21,7 +21,7 @@ struct PendingDishesCard: View {
                     }
                     .buttonStyle(PressableRowStyle())
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(name(analysis)), \(AnalysisStatusBadge.accessibilityStatus(.needsDetail))")
+                    .accessibilityLabel("\(name(analysis)), \(AnalysisStatusBadge.accessibilityStatus(analysis.status))")
                     .accessibilityHint("Apri per completare la stima del piatto")
                 }
             }
@@ -48,7 +48,7 @@ struct PendingDishesCard: View {
                     .font(.steak(.body, weight: .semibold))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(AnalysisStatusBadge.label(.needsDetail))
+                Text(AnalysisStatusBadge.label(analysis.status))
                     .font(.steak(.caption))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)

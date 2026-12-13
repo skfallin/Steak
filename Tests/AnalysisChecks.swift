@@ -203,6 +203,13 @@ struct AnalysisChecks {
         // Non-retryable: failed with the error code, attempts untouched.
         let key = AnalysisStateMachine.afterFailure(p(.analyzing), error: .invalidKey)
         precondition(key.progress == p(.failed, code: "invalidKey") && key.retryAfter == nil)
+        // A failed revision gives the earlier estimate back to confirm, with the error; offline still waits in the queue.
+        let revision = AnalysisStateMachine.afterFailure(p(.analyzing), error: .invalidResponse, hasEstimate: true)
+        precondition(revision.progress == p(.toConfirm, code: "invalidResponse") && revision.retryAfter == nil)
+        let revisionRetry = AnalysisStateMachine.afterFailure(p(.analyzing), error: .server, hasEstimate: true)
+        precondition(revisionRetry.progress.status == .queued && revisionRetry.retryAfter == 2)
+        precondition(AnalysisStateMachine.afterFailure(p(.analyzing, attempts: 2), error: .server, hasEstimate: true).progress == p(.toConfirm, attempts: 3, code: "server"))
+        precondition(AnalysisStateMachine.afterFailure(p(.analyzing), error: .offline, hasEstimate: true).progress.status == .queued)
         let notFood = AnalysisStateMachine.afterFailure(p(.analyzing), error: .notFood("mano"))
         precondition(notFood.progress.status == .failed && notFood.progress.lastErrorCode == "notFood:mano")
         // Success: questions only while rounds < 2; counters and error reset.
@@ -248,6 +255,8 @@ struct AnalysisChecks {
         precondition(AnalysisResponseParser.transportError(.notConnectedToInternet, isLocalProvider: true, networkSatisfied: true) == .localNetworkDenied)
         precondition(AnalysisResponseParser.transportError(.networkConnectionLost, isLocalProvider: false, networkSatisfied: true) == .offline)
         precondition(AnalysisResponseParser.transportError(.timedOut, isLocalProvider: true, networkSatisfied: true) == .timeout)
-        precondition(AnalysisResponseParser.transportError(.cannotConnectToHost, isLocalProvider: false, networkSatisfied: true) == .server)
+        precondition(AnalysisResponseParser.transportError(.cannotConnectToHost, isLocalProvider: false, networkSatisfied: true) == .unreachable)
+        precondition(AnalysisResponseParser.transportError(.cannotFindHost, isLocalProvider: true, networkSatisfied: true) == .unreachable)
+        precondition(AnalysisResponseParser.transportError(.badServerResponse, isLocalProvider: false, networkSatisfied: true) == .server)
     }
 }

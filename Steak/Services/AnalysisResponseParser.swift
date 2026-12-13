@@ -2,15 +2,16 @@ import Foundation
 
 enum AnalysisError: Error, Equatable, Sendable {
     case invalidKey, rateLimited, billing, server, timeout, offline, localNetworkDenied
-    case refused, truncated, notFood(String), invalidResponse, notConfigured
+    case refused, truncated, notFood(String), invalidResponse, notConfigured, unreachable
 
-    var isRetryable: Bool { self == .server || self == .timeout }
+    var isRetryable: Bool { self == .server || self == .timeout || self == .unreachable }
     /// Whether the failed sheet offers "Riprova": the same photo would just be refused again (deck: `error.refused`, `error.notFood`).
     var offersRetry: Bool {
         if case .notFood = self { return false }
         return self != .refused
     }
-    var opensSettings: Bool { self == .invalidKey || self == .notConfigured || self == .localNetworkDenied }
+    /// A wrong model or address is the usual cause of an unreadable or unreachable server: the fix is in settings.
+    var opensSettings: Bool { [.invalidKey, .notConfigured, .localNetworkDenied, .invalidResponse, .unreachable].contains(self) }
 
     /// Stable string stored in `lastErrorCode`.
     var code: String {
@@ -27,6 +28,7 @@ enum AnalysisError: Error, Equatable, Sendable {
         case .notFood(let reason): "notFood:" + reason
         case .invalidResponse: "invalidResponse"
         case .notConfigured: "notConfigured"
+        case .unreachable: "unreachable"
         }
     }
 
@@ -35,7 +37,7 @@ enum AnalysisError: Error, Equatable, Sendable {
             self = .notFood(String(code.dropFirst("notFood:".count)))
             return
         }
-        let simple: [AnalysisError] = [.invalidKey, .rateLimited, .billing, .server, .timeout, .offline, .localNetworkDenied, .refused, .truncated, .invalidResponse, .notConfigured]
+        let simple: [AnalysisError] = [.invalidKey, .rateLimited, .billing, .server, .timeout, .offline, .localNetworkDenied, .refused, .truncated, .invalidResponse, .notConfigured, .unreachable]
         guard let match = simple.first(where: { $0.code == code }) else { return nil }
         self = match
     }
@@ -96,6 +98,7 @@ enum AnalysisResponseParser {
         case .notConnectedToInternet: return isLocalProvider && networkSatisfied ? .localNetworkDenied : .offline
         case .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: return .offline
         case .timedOut: return .timeout
+        case .cannotConnectToHost, .cannotFindHost: return .unreachable
         default: return .server
         }
     }

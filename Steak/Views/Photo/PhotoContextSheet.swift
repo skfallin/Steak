@@ -61,6 +61,7 @@ struct PhotoContextSheet: View {
                             // Two reserved lines at AX sizes, so the prompt wraps instead of truncating.
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 1...4)
                             .focused($focusedPhoto, equals: photo.id)
+                            .accessibilityLabel("Aggiungi un dettaglio")
                         ChipPicker(selection: $photo.chipKeys)
                         MealPicker(selection: $photo.meal)
                     } header: {
@@ -125,7 +126,7 @@ struct PhotoContextSheet: View {
                 written.append(filename)
 
                 let entry = FoodEntry(
-                    name: "Analisi in corso",
+                    name: "Foto del piatto",
                     calories: 0, protein: 0, carbs: 0, fat: 0, grams: 0,
                     mealType: photo.meal,
                     day: Calendar.current.startOfDay(for: photo.date),

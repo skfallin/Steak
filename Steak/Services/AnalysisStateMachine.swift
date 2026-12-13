@@ -31,20 +31,22 @@ enum AnalysisStateMachine {
         return next
     }
 
-    static func afterFailure(_ p: AnalysisProgress, error: AnalysisError) -> (progress: AnalysisProgress, retryAfter: TimeInterval?) {
+    /// `hasEstimate`: a revision of an existing estimate. Giving up returns it to `toConfirm`, error kept, so the estimate stays confirmable.
+    static func afterFailure(_ p: AnalysisProgress, error: AnalysisError, hasEstimate: Bool = false) -> (progress: AnalysisProgress, retryAfter: TimeInterval?) {
         var next = p
         if error == .offline {
             next.status = .queued
             return (next, nil)
         }
         next.lastErrorCode = error.code
+        let givenUp: AnalysisStatus = hasEstimate ? .toConfirm : .failed
         guard error.isRetryable else {
-            next.status = .failed
+            next.status = givenUp
             return (next, nil)
         }
         next.attempts += 1
         guard next.attempts < maxAttempts else {
-            next.status = .failed
+            next.status = givenUp
             return (next, nil)
         }
         next.status = .queued

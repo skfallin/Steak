@@ -178,8 +178,8 @@ struct MainTabView: View {
             ("low", "Pasta al ragù", .toConfirm, .low, .systemOrange, .lunch),
             ("medium", "Pollo con patate al forno", .toConfirm, .medium, .systemBrown, .dinner),
             ("detail", "Panino farcito", .needsDetail, nil, .systemYellow, .lunch),
-            ("failed", "Analisi in corso", .failed, nil, .systemGray, .snack),
-            ("analyzing", "Analisi in corso", .analyzing, nil, .systemGreen, .snack),
+            ("failed", "Foto del piatto", .failed, nil, .systemGray, .snack),
+            ("analyzing", "Foto del piatto", .analyzing, nil, .systemGreen, .snack),
             ("confirmed", "Insalata di riso", .confirmed, .high, .systemTeal, .lunch),
         ]
 

@@ -172,12 +172,12 @@ struct ProviderChecks {
     }
 
     static func checkErrorCodes() {
-        let all: [AnalysisError] = [.invalidKey, .rateLimited, .billing, .server, .timeout, .offline, .localNetworkDenied, .refused, .truncated, .notFood("È un gatto"), .invalidResponse, .notConfigured]
+        let all: [AnalysisError] = [.invalidKey, .rateLimited, .billing, .server, .timeout, .offline, .localNetworkDenied, .refused, .truncated, .notFood("È un gatto"), .invalidResponse, .notConfigured, .unreachable]
         for error in all { precondition(AnalysisError(code: error.code) == error, "\(error)") }
         precondition(AnalysisError.notFood("È un gatto").code == "notFood:È un gatto")
         precondition(AnalysisError(code: "boh") == nil)
-        precondition(all.filter(\.isRetryable) == [.server, .timeout])
+        precondition(all.filter(\.isRetryable) == [.server, .timeout, .unreachable])
         precondition(all.filter { !$0.offersRetry } == [.refused, .notFood("È un gatto")])
-        precondition(all.filter(\.opensSettings) == [.invalidKey, .localNetworkDenied, .notConfigured])
+        precondition(all.filter(\.opensSettings) == [.invalidKey, .localNetworkDenied, .invalidResponse, .notConfigured, .unreachable])
     }
 }
