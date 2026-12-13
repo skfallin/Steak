@@ -33,6 +33,8 @@ struct HomeView: View {
             switch phase {
             case .active:
                 selectedDay = DayNavigation.dayAfterBecomingActive(selected: selectedDay, lastActive: lastActive)
+                // Also after .inactive (Control Center, calls): a stale value would pull a browsed day back to today.
+                lastActive = .now
             case .background:
                 lastActive = .now
             default:
@@ -96,6 +98,7 @@ private struct DiaryList: View {
     }
 
     private var goal: Int { profiles.first?.dailyCalorieGoal ?? 2000 }
+    private var isToday: Bool { Calendar.current.isDateInToday(day) }
 
     var body: some View {
         let summary = ShareSummary(entries: entries, date: day, scope: .day, goal: goal)
@@ -239,7 +242,7 @@ private struct DiaryList: View {
 
     private var mealsTitle: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Pasti di oggi")
+            Text(isToday ? "Pasti di oggi" : "Pasti")
                 .font(.steak(.title2, weight: .bold))
             Spacer()
             Text(entries.count == 1 ? "1 voce" : "\(entries.count) voci")
@@ -251,19 +254,23 @@ private struct DiaryList: View {
     private var emptyState: some View {
         VStack(spacing: Layout.medium) {
             SteakIllustration().frame(width: 96)
-            Text("Oggi non hai registrato niente")
+            Text(isToday ? "Oggi non hai registrato niente" : "Nessun alimento registrato in questo giorno.")
                 .font(.steak(.title3, weight: .semibold))
-            Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
-                .font(.steak(.subheadline))
-                .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
-            Button(action: onAddTapped) {
-                Label("Aggiungi alimento", systemImage: "plus")
-                    .font(.steak(.subheadline, weight: .semibold))
+            // Adds always go to today: on another day the prompt and button would mislead.
+            if isToday {
+                Text("Scansiona un codice a barre o cerca un alimento per iniziare.")
+                    .font(.steak(.subheadline))
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                Button(action: onAddTapped) {
+                    Label("Aggiungi alimento", systemImage: "plus")
+                        .font(.steak(.subheadline, weight: .semibold))
+                }
+                .buttonStyle(SteakButtonStyle())
+                .tint(.steakTint)
+                .padding(.top, Layout.small)
             }
-            .buttonStyle(SteakButtonStyle())
-            .tint(.steakTint)
-            .padding(.top, Layout.small)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Layout.section)
