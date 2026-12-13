@@ -165,10 +165,12 @@ struct AddView: View {
     @State private var vm = AddViewModel()
     @State private var cameraStatus: AVAuthorizationStatus = CameraPermission.status
     @State private var isSearchPresented = false
+    @FocusState private var isSearchFocused: Bool
     @State private var scannerGuideFrame: CGRect = .zero
     @State private var isVisible = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let scannerActive = isVisible
@@ -197,9 +199,14 @@ struct AddView: View {
                             onScannerError: vm.setScannerError
                         )
                             .ignoresSafeArea()
-                        // Keeps the large title readable over a bright camera image.
+                        // Paper behind the bar keeps the title readable over any camera image in the system scheme.
+                        // No forced dark bar: the search field's glass keeps a forced scheme after the camera goes.
                         LinearGradient(
-                            stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.3)],
+                            stops: [
+                                .init(color: Theme.paper, location: 0),
+                                .init(color: Theme.paper.opacity(0.85), location: 0.16),
+                                .init(color: Theme.paper.opacity(0), location: 0.3)
+                            ],
                             startPoint: .top, endPoint: .bottom
                         )
                             .ignoresSafeArea()
@@ -234,7 +241,6 @@ struct AddView: View {
             }
             .navigationTitle("Aggiungi")
             .navigationBarTitleDisplayMode(.large)
-            .toolbarColorScheme(showsCamera && !isSearchPresented ? .dark : nil, for: .navigationBar)
             .toolbar {
                 if showsCamera && !isSearchPresented && TorchButton.isAvailable {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -247,6 +253,7 @@ struct AddView: View {
                 }
             }
             .searchable(text: $vm.searchText, isPresented: $isSearchPresented, prompt: "Cerca alimento")
+            .searchFocused($isSearchFocused)
             .searchToolbarBehavior(.minimize)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -279,12 +286,10 @@ struct AddView: View {
         }
         return screen
         .sheet(item: $vm.selectedProduct) { product in
-            PortionPickerSheet(product: product)
-                .presentationDetents([.medium, .large])
-                .onDisappear {
-                    vm.clearSearch()
-                    vm.resumeScanner()
-                }
+            // Search stays open under the sheet: cancelling returns to the same results, adding closes it.
+            PortionPickerSheet(product: product, onAdded: { isSearchPresented = false })
+                .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+                .onDisappear { vm.resumeScanner() }
         }
         .sheet(isPresented: $vm.showManualForm) {
             ManualFoodForm(prefill: vm.manualPrefill)
@@ -403,7 +408,7 @@ struct AddView: View {
                 }
                 ForEach(vm.results) { product in
                     SearchResultRow(product: product) {
-                        isSearchPresented = false
+                        isSearchFocused = false // the keyboard would cover the sheet
                         vm.selectedProduct = product
                     }
                 }

@@ -3,6 +3,7 @@ import SwiftData
 
 struct PortionPickerSheet: View {
     let product: OFFProduct
+    var onAdded: () -> Void = {}
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -16,8 +17,9 @@ struct PortionPickerSheet: View {
     @State private var saveError: String?
     @FocusState private var isAmountFocused: Bool
 
-    init(product: OFFProduct) {
+    init(product: OFFProduct, onAdded: @escaping () -> Void = {}) {
         self.product = product
+        self.onAdded = onAdded
         let portion = FoodPortion(servingGrams: product.servingQuantityGrams)
         let meal = MealType.suggested()
         initialGrams = portion.grams
@@ -195,6 +197,7 @@ struct PortionPickerSheet: View {
         do {
             try modelContext.save()
             toast.showAdded(entry)
+            onAdded()
             dismiss()
         } catch {
             modelContext.rollback()

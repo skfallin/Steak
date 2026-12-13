@@ -29,31 +29,34 @@ struct OnboardingView: View {
         ZStack {
             background
 
-            VStack(spacing: 0) {
-                progressBar
-                    .padding(.top, Layout.large)
-
-                // ZStack, not VStack: during the transition the old and new pages overlap instead of stacking.
-                ZStack {
-                    ScrollView {
-                        switch step {
-                        case 0: welcomeStep
-                        case 1: aboutStep
-                        case 2: activityStep
-                        default: planStep
-                        }
+            // ZStack, not VStack: during the transition the old and new pages overlap instead of stacking.
+            ZStack {
+                ScrollView {
+                    switch step {
+                    case 0: welcomeStep
+                    case 1: aboutStep
+                    case 2: activityStep
+                    default: planStep
                     }
-                    .scrollDismissesKeyboard(.immediately)
-                    .safeAreaPadding(.bottom, focus == nil ? 0 : Layout.keyboardToolbarClearance)
-                    .id(step)
-                    .transition(pageTransition)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
+                .scrollDismissesKeyboard(.immediately)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .safeAreaPadding(.bottom, focus == nil ? 0 : Layout.keyboardToolbarClearance)
+                .id(step)
+                .transition(pageTransition)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Bars, not overlays: the pages scroll under them with an edge blur instead of colliding or being cut.
+            .safeAreaBar(edge: .top, spacing: 0) {
+                progressBar
+                    .padding(.vertical, Layout.large)
+            }
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 // While typing the keyboard's "Fine" pill takes this spot: the fields get the room instead.
                 if focus == nil {
                     navButtons
                         .padding(.horizontal, Layout.xxLarge)
+                        .padding(.top, Layout.medium)
                         .padding(.bottom, Layout.xxLarge)
                 }
             }
@@ -133,19 +136,28 @@ struct OnboardingView: View {
                 .sensoryFeedback(.selection, trigger: sex)
 
                 VStack(spacing: 0) {
-                    LabeledContent {
-                        // Empty title: the menu button would otherwise read its title plus the label ("Età, Età").
-                        Picker("", selection: $age) {
+                    // The whole row opens the menu, as in the Profile. Outside a Form a menu Picker drops its label.
+                    Menu {
+                        Picker("Età", selection: $age) {
                             ForEach(5...120, id: \.self) { Text("\($0)").tag($0) }
                         }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .accessibilityLabel("Età")
-                        .accessibilityValue("\(age) anni")
                     } label: {
-                        Text("Età").accessibilityHidden(true)
+                        LabeledContent {
+                            HStack(spacing: Layout.xSmall) {
+                                Text("\(age)")
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                            .foregroundStyle(Color.steakTint)
+                            .frame(maxWidth: .infinity, alignment: .trailing) // trailing like Peso and Altezza, stacked too
+                        } label: {
+                            Text("Età").foregroundStyle(Theme.ink)
+                        }
+                        .formRow()
+                        .contentShape(.rect)
                     }
-                    .formRow()
+                    .accessibilityLabel("Età")
+                    .accessibilityValue("\(age) anni")
 
                     Divider().padding(.leading, Layout.large)
 
@@ -203,7 +215,7 @@ struct OnboardingView: View {
     }
 
     private var planStep: some View {
-        StepContainer(title: "Il tuo obiettivo giornaliero", subtitle: "Calcolato con la formula Mifflin-St Jeor. Puoi cambiarlo quando vuoi.") {
+        StepContainer(title: "Il tuo obiettivo giornaliero", subtitle: "Calcolato con la formula Mifflin\u{2011}St Jeor. Puoi cambiarlo quando vuoi.") {
             VStack(spacing: Layout.large) {
                 Text("\(previewTarget)")
                     .font(.steakNumber(.largeTitle).monospacedDigit())
@@ -264,6 +276,7 @@ struct OnboardingView: View {
             } label: {
                 Text(step == steps - 1 ? "Inizia" : (step == 0 ? "Cominciamo" : "Continua"))
                     .font(.steak(.headline))
+                    .contentTransition(.identity) // a blended swap garbles the word mid-step
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
             }
@@ -295,8 +308,12 @@ struct OnboardingView: View {
     }
 
     private func selectRow(title: String, detail: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
+        // At accessibility sizes the indicator goes under the text, so long titles never break mid-word.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Layout.small))
+            : AnyLayout(HStackLayout())
+        return Button(action: action) {
+            layout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.steak(.headline))
                     Text(detail).font(.steak(.subheadline)).foregroundStyle(Theme.muted)
@@ -307,6 +324,7 @@ struct OnboardingView: View {
                     .foregroundStyle(selected ? Color.steakTint : Theme.muted)
                     .accessibilityHidden(true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Layout.large)
             .selectionPanel(selected: selected)
         }
@@ -315,12 +333,15 @@ struct OnboardingView: View {
     }
 
     private func summaryRow(_ label: String, value: String) -> some View {
-        HStack {
+        LabeledContent {
+            Text(value)
+                .font(.steak(.subheadline, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+        } label: {
             Text(label).foregroundStyle(Theme.muted)
-            Spacer()
-            Text(value).font(.steak(.subheadline, weight: .semibold))
         }
         .font(.steak(.subheadline))
+        .labeledContentStyle(.stackedAtAccessibilitySizes)
     }
 
     // MARK: - Logic
@@ -408,8 +429,11 @@ private struct StepContainer<Content: View>: View {
         VStack(spacing: Layout.xxLarge) {
             Spacer(minLength: Layout.xxLarge)
             VStack(spacing: Layout.small) {
-                SectionHeader(title)
+                // The page title, so a size above the in-page SectionHeaders: never smaller than the subtitle.
+                Text(title)
+                    .font(.steak(.title, weight: .bold))
                     .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
                         .font(.steak(.body))

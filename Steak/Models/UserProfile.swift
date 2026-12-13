@@ -40,9 +40,9 @@ enum ActivityLevel: String, CaseIterable, Identifiable, Codable {
     var detail: String {
         switch self {
         case .sedentary: return "Lavoro d'ufficio, poco esercizio"
-        case .light: return "Allenamento 1–3 giorni a settimana"
-        case .moderate: return "Allenamento 3–5 giorni a settimana"
-        case .active: return "Allenamento 6–7 giorni a settimana"
+        case .light: return "Allenamento 1\u{2060}–\u{2060}3 giorni a settimana"
+        case .moderate: return "Allenamento 3\u{2060}–\u{2060}5 giorni a settimana"
+        case .active: return "Allenamento 6\u{2060}–\u{2060}7 giorni a settimana"
         case .veryActive: return "Lavoro fisico o allenamento quotidiano"
         }
     }
