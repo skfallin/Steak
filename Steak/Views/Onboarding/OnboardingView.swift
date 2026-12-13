@@ -46,10 +46,14 @@ struct OnboardingView: View {
                 .transition(pageTransition)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Bars, not overlays: the pages scroll under them with an edge blur instead of colliding or being cut.
+            // Bars, not overlays: the pages scroll under them instead of being cut. Solid paper, because on flat paper
+            // the soft edge blur is invisible and the text would collide with the bars.
             .safeAreaBar(edge: .top, spacing: 0) {
                 progressBar
                     .padding(.vertical, Layout.large)
+                    .frame(maxWidth: .infinity)
+                    .background(Theme.paper.ignoresSafeArea(edges: .top))
+                    .overlay(alignment: .bottom) { paperFade(.top) }
             }
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 // While typing the keyboard's "Fine" pill takes this spot: the fields get the room instead.
@@ -58,6 +62,9 @@ struct OnboardingView: View {
                         .padding(.horizontal, Layout.xxLarge)
                         .padding(.top, Layout.medium)
                         .padding(.bottom, Layout.xxLarge)
+                        .frame(maxWidth: .infinity)
+                        .background(Theme.paper.ignoresSafeArea(edges: .bottom))
+                        .overlay(alignment: .top) { paperFade(.bottom) }
                 }
             }
         }
@@ -136,28 +143,23 @@ struct OnboardingView: View {
                 .sensoryFeedback(.selection, trigger: sex)
 
                 VStack(spacing: 0) {
-                    // The whole row opens the menu, as in the Profile. Outside a Form a menu Picker drops its label.
-                    Menu {
-                        Picker("Età", selection: $age) {
-                            ForEach(5...120, id: \.self) { Text("\($0)").tag($0) }
-                        }
-                    } label: {
-                        LabeledContent {
-                            HStack(spacing: Layout.xSmall) {
-                                Text("\(age)")
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.footnote.weight(.semibold))
-                            }
-                            .foregroundStyle(Color.steakTint)
-                            .frame(maxWidth: .infinity, alignment: .trailing) // trailing like Peso and Altezza, stacked too
-                        } label: {
-                            Text("Età").foregroundStyle(Theme.ink)
-                        }
-                        .formRow()
-                        .contentShape(.rect)
+                    // A real menu Picker opens scrolled to the current age (a Menu wrapping a Picker lists from 5).
+                    // Outside a Form it drops its label, so "Età" is drawn behind it.
+                    // shortcut: only the value opens the menu (the UIKit menu button ignores buttonSizing here), move the panel into a Form if the whole row must be tappable.
+                    Picker("Età", selection: $age) {
+                        ForEach(5...120, id: \.self) { Text("\($0)").tag($0) }
                     }
-                    .accessibilityLabel("Età")
-                    .accessibilityValue("\(age) anni")
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .formRow()
+                    .background(alignment: .leading) {
+                        Text("Età")
+                            .foregroundStyle(Theme.ink)
+                            .padding(.leading, Layout.large)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
 
                     Divider().padding(.leading, Layout.large)
 
@@ -215,7 +217,7 @@ struct OnboardingView: View {
     }
 
     private var planStep: some View {
-        StepContainer(title: "Il tuo obiettivo giornaliero", subtitle: "Calcolato con la formula Mifflin\u{2011}St Jeor. Puoi cambiarlo quando vuoi.") {
+        StepContainer(title: "Il tuo obiettivo giornaliero", subtitle: "Calcolato con la formula Mifflin\u{2011}St\u{00A0}Jeor. Puoi cambiarlo quando vuoi.") {
             VStack(spacing: Layout.large) {
                 Text("\(previewTarget)")
                     .font(.steakNumber(.largeTitle).monospacedDigit())
@@ -237,6 +239,19 @@ struct OnboardingView: View {
 
     private var background: some View {
         AtmosphericBackground()
+    }
+
+    /// A short paper fade off a bar's inner edge, so the text scrolling under it fades instead of being sliced.
+    private func paperFade(_ edge: VerticalEdge) -> some View {
+        LinearGradient(
+            colors: [Theme.paper, Theme.paper.opacity(0)],
+            startPoint: edge == .top ? .top : .bottom,
+            endPoint: edge == .top ? .bottom : .top
+        )
+        .frame(height: Layout.medium)
+        .offset(y: edge == .top ? Layout.medium : -Layout.medium)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var progressBar: some View {

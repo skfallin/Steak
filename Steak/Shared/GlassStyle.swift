@@ -127,7 +127,8 @@ struct SteakButtonStyle: ButtonStyle {
     }
 }
 
-/// Press feedback for a tappable row or card that is not a List row (List rows keep the system highlight).
+/// Press feedback for a tappable row or card, including List rows drawn as cards on a clear row background,
+/// where the opaque card hides the system highlight.
 struct PressableRowStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

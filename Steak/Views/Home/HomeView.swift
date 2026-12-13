@@ -300,11 +300,12 @@ private struct DiaryList: View {
     // MARK: - Rows
 
     private func row(_ entry: FoodEntry) -> some View {
-        // Default style: a List row keeps the system highlight. Ink keeps the row from taking the tint.
+        // The clear row background and the opaque card hide the system highlight, so the row gives its own press feedback.
         Button { entryBeingEdited = entry } label: {
             FoodEntryRow(entry: entry)
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.ink) // keeps the row from taking the tint
         }
+        .buttonStyle(PressableRowStyle())
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
         .contextMenu {
             Button("Modifica", systemImage: "pencil") { entryBeingEdited = entry }
