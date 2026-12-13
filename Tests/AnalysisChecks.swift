@@ -69,7 +69,8 @@ struct AnalysisChecks {
         checkRevisionMerge()
         checkStateMachine()
         checkPhotoDate()
-        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge, state machine, photo date.")
+        checkEngineInputs()
+        print("Analysis checks passed: totals, applyTotals, origin, snapshot round-trip with analysis, cascade delete, payload validation, revision merge, state machine, photo date, engine inputs.")
     }
 
     static func checkPhotoDate() {
@@ -217,5 +218,31 @@ struct AnalysisChecks {
         for s in [AnalysisStatus.queued, .needsDetail, .toConfirm, .confirmed, .failed] {
             precondition(AnalysisStateMachine.recoverOnLaunch(p(s), hasLiveTask: false) == p(s))
         }
+
+    }
+
+    static func checkEngineInputs() {
+        let pasta = AnalysisIngredient(id: "i1", name: "Pasta", state: "cotta", grams: 200, kcalPer100g: 150, proteinPer100g: 5, carbsPer100g: 30, fatPer100g: 1, isManual: false)
+        let olio = AnalysisIngredient(id: "i2", name: "Olio", state: "crudo", grams: 10, kcalPer100g: 884, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 100, isManual: true)
+        // Context sent to the model: the copy-deck phrase of each chip, then the user's detail.
+        precondition(AnalysisContext.text(chipKeys: ["chip.fried", "chip.half"], userDetail: "  con parmigiano\n") == "Il piatto era fritto. Ho mangiato solo metà della porzione nella foto. con parmigiano")
+        precondition(AnalysisContext.text(chipKeys: ["chip.oilButter", "chip.sauce", "chip.large"], userDetail: "") == "Il piatto è cucinato o condito con olio o burro. Il piatto contiene salsa o condimento. La porzione è abbondante rispetto a una porzione normale.")
+        precondition(AnalysisContext.text(chipKeys: ["chip.unknown"], userDetail: " ") == "")
+        // The current analysis goes to the model in the response schema, so a revision answers in the same shape.
+        let current = AnalysisContext.currentJSON(dishName: "Pasta all'olio", confidence: .medium, confidenceReason: "Olio non visibile", ingredients: [pasta, olio])
+        let echoed = try! AnalysisPayload.decodeValidated(Data(current.utf8))
+        precondition(echoed.dishName == "Pasta all'olio" && echoed.confidence == .medium && echoed.questions.isEmpty)
+        // isManual is app state: the model never sees it.
+        precondition(echoed.storedIngredients.map(\.id) == ["i1", "i2"] && echoed.storedIngredients[1].grams == 10 && echoed.storedIngredients[1].kcalPer100g == 884)
+        precondition(!current.contains("isManual") && !current.contains("is_manual"))
+
+        // Transport errors: cancel is not an error; a local server unreachable on a working network is the local-network permission.
+        precondition(AnalysisResponseParser.transportError(.cancelled, isLocalProvider: false, networkSatisfied: true) == nil)
+        precondition(AnalysisResponseParser.transportError(.notConnectedToInternet, isLocalProvider: false, networkSatisfied: true) == .offline)
+        precondition(AnalysisResponseParser.transportError(.notConnectedToInternet, isLocalProvider: true, networkSatisfied: false) == .offline)
+        precondition(AnalysisResponseParser.transportError(.notConnectedToInternet, isLocalProvider: true, networkSatisfied: true) == .localNetworkDenied)
+        precondition(AnalysisResponseParser.transportError(.networkConnectionLost, isLocalProvider: false, networkSatisfied: true) == .offline)
+        precondition(AnalysisResponseParser.transportError(.timedOut, isLocalProvider: true, networkSatisfied: true) == .timeout)
+        precondition(AnalysisResponseParser.transportError(.cannotConnectToHost, isLocalProvider: false, networkSatisfied: true) == .server)
     }
 }

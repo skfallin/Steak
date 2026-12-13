@@ -15,6 +15,7 @@ enum SteakStore {
 @main
 struct SteakApp: App {
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @Environment(\.scenePhase) private var scenePhase
     let container = SteakStore.shared
 
     init() {
@@ -23,6 +24,7 @@ struct SteakApp: App {
         UINavigationBar.appearance().largeTitleTextAttributes = [.font: AppFonts.uiFont(.largeTitle, weight: 700)]
         // Fixed 17 pt like the system inline title: a scaled one truncates between the bar buttons at accessibility sizes.
         UINavigationBar.appearance().titleTextAttributes = [.font: AppFonts.uiFont(.headline, weight: 600).withSize(17)]
+        AnalysisEngine.shared.start()
     }
 
     var body: some Scene {
@@ -33,6 +35,13 @@ struct SteakApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .foregroundStyle(Theme.ink)
                 .font(.steak(.body))
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { AnalysisEngine.shared.pump() }
+        }
+        // Wakes the app to collect uploads that finished while it was suspended or terminated.
+        .backgroundTask(.urlSession(AnalysisEngine.sessionIdentifier)) {
+            await AnalysisEngine.shared.handleBackgroundEvents()
         }
     }
 }

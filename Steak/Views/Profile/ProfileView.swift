@@ -316,6 +316,7 @@ struct ProfileView: View {
 
     private func wipeEntries() {
         dismissPendingUndo()
+        AnalysisEngine.shared.cancelAll()
         if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
         }) { DishPhotoStore.deleteAll() }
@@ -323,6 +324,7 @@ struct ProfileView: View {
 
     private func resetAll() {
         dismissPendingUndo()
+        AnalysisEngine.shared.cancelAll()
         if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
             for p in profiles {

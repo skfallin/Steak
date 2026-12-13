@@ -83,6 +83,18 @@ enum AnalysisResponseParser {
         }
     }
 
+    /// Maps a transport failure; nil for a cancelled task, which is not an analysis error.
+    /// iOS reports a denied local-network permission as "not connected" while the network is up.
+    static func transportError(_ code: URLError.Code, isLocalProvider: Bool, networkSatisfied: Bool) -> AnalysisError? {
+        switch code {
+        case .cancelled: return nil
+        case .notConnectedToInternet: return isLocalProvider && networkSatisfied ? .localNetworkDenied : .offline
+        case .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: return .offline
+        case .timedOut: return .timeout
+        default: return .server
+        }
+    }
+
     private static func failure(statusCode: Int, body: Data) -> AnalysisError {
         switch statusCode {
         case 401, 403: return .invalidKey

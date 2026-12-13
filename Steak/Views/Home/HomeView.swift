@@ -355,7 +355,10 @@ private struct DiaryList: View {
             persistenceFailure = .delete
             return
         }
-        // AnalysisEngine.shared.cancel(analysisID: snapshot.analysis?.id) // Task 7
+        if let analysisID = snapshot.analysis?.id {
+            AnalysisEngine.shared.cancel(analysisID: analysisID)
+            AnalysisNotifications.remove(analysisID: analysisID)
+        }
         // The overlay plays the warning haptic: no sensoryFeedback here.
         // VoiceOver users need time to reach "Annulla".
         // The photo outlives the entry until the undo window closes: the snapshot points at the same file.
@@ -366,7 +369,7 @@ private struct DiaryList: View {
                 context.insert(restored)
                 do {
                     try context.save()
-                    // if restored.analysis?.status == .queued { AnalysisEngine.shared.pump() } // Task 7
+                    if restored.analysis?.status == .queued { AnalysisEngine.shared.pump() }
                 } catch {
                     context.rollback()
                     if let photoFilename { DishPhotoStore.delete(photoFilename) } // the entry is gone for good
