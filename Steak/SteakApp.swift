@@ -239,7 +239,7 @@ struct MainTabView: View {
 
         if let index = args.firstIndex(of: "-uitest-review"), args.indices.contains(index + 1),
            let dish = dishes.firstIndex(where: { $0.key == args[index + 1] }) {
-            engine.route = .review(ids[dish])
+            engine.autoOpen(ids[dish])
         }
     }
 }

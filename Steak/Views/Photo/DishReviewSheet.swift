@@ -31,11 +31,11 @@ struct DishReviewSheet: View {
                     FailedReview(analysis: analysis, entry: entry)
                 }
             } else {
-                ContentUnavailableView("Piatto non disponibile", systemImage: "fork.knife", description: Text("Questo piatto è stato eliminato."))
+                ContentUnavailableView("Piatto non disponibile", systemImage: "fork.knife", description: Text("Questo piatto non c'è più nel diario."))
                     .background(Theme.paper)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Chiudi") { dismiss() }
+                            Button("Fine") { dismiss() }
                                 .navBarButtonTextSize()
                         }
                     }
@@ -69,7 +69,7 @@ private struct AnalyzingReview: View {
         .toolbar {
             // Nothing to act on until the result arrives.
             ToolbarItem(placement: .cancellationAction) {
-                Button("Chiudi") { dismiss() }
+                Button("Fine") { dismiss() }
                     .navBarButtonTextSize()
             }
         }
@@ -279,7 +279,7 @@ private struct ConfirmReview: View {
         .steakForm()
         .scrollDismissesKeyboard(.interactively)
         .safeAreaPadding(.bottom, Layout.keyboardToolbarClearance)
-        .navigationTitle(isConfirmed ? "Piatto" : "Da confermare")
+        .navigationTitle(isConfirmed ? "Piatto confermato" : "Da confermare")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -309,7 +309,7 @@ private struct ConfirmReview: View {
         .alert("Salvataggio non riuscito", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Il piatto non è stato salvato. Riprova.")
+            Text("L'alimento non è stato salvato. Riprova.")
         }
         .interactiveDismissDisabled(isDirty)
     }
@@ -473,7 +473,7 @@ private struct FailedReview: View {
             DishPhotoRow(filename: analysis.photoFilename)
             Section {
                 Label {
-                    Text(error?.userMessage ?? "L'analisi non è riuscita. Riprova.")
+                    Text(error?.userMessage ?? AnalysisStatusBadge.label(.failed))
                         .font(.steak(.body))
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -484,10 +484,13 @@ private struct FailedReview: View {
 
             Section {
                 VStack(spacing: Layout.medium) {
-                    Button { AnalysisEngine.shared.retry(analysis) } label: {
-                        Text("Riprova").frame(maxWidth: .infinity)
+                    // An unknown code keeps "Riprova": only a refused or non-food photo would fail the same way again.
+                    if error?.offersRetry ?? true {
+                        Button { AnalysisEngine.shared.retry(analysis) } label: {
+                            Text("Riprova").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SteakButtonStyle())
                     }
-                    .buttonStyle(SteakButtonStyle())
 
                     if error?.opensSettings == true {
                         // A button, not a NavigationLink: inside a list row the link drops the button style for a disclosure row.
@@ -514,7 +517,7 @@ private struct FailedReview: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Chiudi") { dismiss() }
+                Button("Fine") { dismiss() }
                     .navBarButtonTextSize()
             }
         }

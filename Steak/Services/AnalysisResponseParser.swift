@@ -5,6 +5,11 @@ enum AnalysisError: Error, Equatable, Sendable {
     case refused, truncated, notFood(String), invalidResponse, notConfigured
 
     var isRetryable: Bool { self == .server || self == .timeout }
+    /// Whether the failed sheet offers "Riprova": the same photo would just be refused again (deck: `error.refused`, `error.notFood`).
+    var offersRetry: Bool {
+        if case .notFood = self { return false }
+        return self != .refused
+    }
     var opensSettings: Bool { self == .invalidKey || self == .notConfigured || self == .localNetworkDenied }
 
     /// Stable string stored in `lastErrorCode`.

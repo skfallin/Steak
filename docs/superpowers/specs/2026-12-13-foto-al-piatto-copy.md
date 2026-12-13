@@ -76,3 +76,16 @@ Data: 2026-12-13 · Tono: diretto, calmo, dando del tu, senza punti esclamativi.
 | `settings.notConfigured.explain` | Per analizzare le foto dei piatti scegli un provider e inserisci la tua chiave API in Impostazioni. Con un server locale compatibile OpenAI la chiave è facoltativa. | Testo esplicativo mostrato quando si tocca «Foto al piatto» senza configurazione attiva, seguito da `error.openSettings`. Max 180 caratteri, leggibile a AX3. VoiceOver: letto integralmente prima del pulsante «Apri Impostazioni». |
 | `infoplist.camera` | Steak usa la fotocamera per scansionare i codici a barre dei prodotti e fotografare i tuoi piatti. | `NSCameraUsageDescription` in `Info.plist`. Copre sia codici a barre sia foto dei piatti. Max 120 caratteri. VoiceOver: letto nell'avviso di sistema iOS. |
 | `infoplist.localNetwork` | Steak usa la rete locale per collegarsi al tuo server AI personalizzato, come Ollama o LM Studio. | `NSLocalNetworkUsageDescription` in `Info.plist`. Max 120 caratteri. VoiceOver: letto nell'avviso di sistema iOS. |
+
+## Aggiunte in implementazione
+
+Testi nati durante l'implementazione. Dove esisteva già un testo equivalente si riusa quello: «Fine» chiude le schede (come in Aggiungi), il titolo della scheda confermata è `toast.confirmed`, quello della scheda da confermare è `status.toConfirm`, l'errore senza codice ricade su `status.failed`, e gli avvisi di salvataggio ed eliminazione riusano i testi già presenti nell'app («Salvataggio non riuscito», «L'alimento non è stato salvato. Riprova.»).
+
+| chiave | testo | note |
+| --- | --- | --- |
+| `review.unavailable.title` | Piatto non disponibile | Titolo della scheda quando il piatto è stato eliminato mentre era aperta o da una notifica vecchia. Max 26 caratteri, max 2 righe a AX3. VoiceOver: letto come intestazione. |
+| `review.unavailable.body` | Questo piatto non c'è più nel diario. | Descrizione sotto `review.unavailable.title`, seguita da «Fine». Max 50 caratteri, max 3 righe a AX3. VoiceOver: letto dopo il titolo. |
+| `confirm.ingredientsHeader` | Ingredienti | Intestazione della lista ingredienti nella scheda di conferma. Max 16 caratteri, 1 riga fino a AX3. VoiceOver: «Ingredienti, intestazione». |
+| `confirm.noIngredients` | Nessun ingrediente leggibile. Descrivi il piatto con «No, c'è qualche problema». | Al posto della lista quando il modello non restituisce ingredienti. Max 90 caratteri, max 4 righe a AX3. VoiceOver: letto come testo della sezione. |
+| `confirm.totalsA11y` | Totale {kcal} chilocalorie, proteine {proteine} grammi, carboidrati {carboidrati} grammi, grassi {grassi} grammi | Solo VoiceOver: annunciato quando una modifica dei grammi cambia i totali. Non visibile. |
+| `diary.photoRowHint` | Apri la scheda del piatto | Solo VoiceOver: suggerimento delle righe del diario stimate da foto, al posto di «Modifica l'alimento». Non visibile. |

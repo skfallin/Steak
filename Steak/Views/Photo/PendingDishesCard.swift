@@ -4,7 +4,9 @@ import SwiftData
 /// Home card listing every dish, on any day, whose analysis waits on the user's answers. Hidden when there is none.
 struct PendingDishesCard: View {
     @Query(filter: #Predicate<DishAnalysis> { $0.statusRaw == "needsDetail" })
-    private var analyses: [DishAnalysis]
+    private var allAnalyses: [DishAnalysis]
+    // An analysis without its entry is an orphan the engine removes at launch: nothing to show or open.
+    private var analyses: [DishAnalysis] { allAnalyses.filter { $0.entry != nil } }
 
     @ScaledMetric(relativeTo: .body) private var thumbnailSize: CGFloat = 52
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -21,7 +23,6 @@ struct PendingDishesCard: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(name(analysis)), \(AnalysisStatusBadge.accessibilityStatus(.needsDetail))")
                     .accessibilityHint("Apri per completare la stima del piatto")
-                    .accessibilityAddTraits(.isButton)
                 }
             }
             .padding(Layout.xLarge)
@@ -30,7 +31,7 @@ struct PendingDishesCard: View {
     }
 
     private func name(_ analysis: DishAnalysis) -> String {
-        analysis.entry?.name ?? "Piatto"
+        analysis.entry?.name ?? ""
     }
 
     private func row(_ analysis: DishAnalysis) -> some View {

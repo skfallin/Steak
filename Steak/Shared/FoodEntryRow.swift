@@ -39,7 +39,7 @@ struct FoodEntryRow<Badge: View>: View {
         .steakPanel(radius: 16)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([entry.accessibilityDescription, accessibilityStatus].compactMap(\.self).joined(separator: ", "))
-        .accessibilityHint("Modifica l'alimento")
+        .accessibilityHint(entry.origin == .photoAI ? "Apri la scheda del piatto" : "Modifica l'alimento")
     }
 
     private var details: some View {

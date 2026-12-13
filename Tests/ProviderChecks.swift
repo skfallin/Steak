@@ -177,6 +177,7 @@ struct ProviderChecks {
         precondition(AnalysisError.notFood("È un gatto").code == "notFood:È un gatto")
         precondition(AnalysisError(code: "boh") == nil)
         precondition(all.filter(\.isRetryable) == [.server, .timeout])
+        precondition(all.filter { !$0.offersRetry } == [.refused, .notFood("È un gatto")])
         precondition(all.filter(\.opensSettings) == [.invalidKey, .localNetworkDenied, .notConfigured])
     }
 }

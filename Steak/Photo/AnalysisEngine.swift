@@ -315,9 +315,22 @@ final class AnalysisEngine {
         guard analysis.status == .toConfirm || analysis.status == .needsDetail else { return }
         // `.inactive` too: a banner there would be dropped, since the router has no willPresent.
         if UIApplication.shared.applicationState != .background {
-            if route == nil { route = .review(analysis.id) }
+            autoOpen(analysis.id)
         } else {
             AnalysisNotifications.post(for: analysis, dishName: analysis.entry?.name ?? "")
+        }
+    }
+
+    /// Opens a review the user did not ask for. Over another sheet SwiftUI either dismisses it (losing what the user
+    /// typed) or refuses ours and leaves `route` stuck on this dish: skip it, the pending card and the diary still lead there.
+    func autoOpen(_ id: UUID) {
+        if route == nil, !isPresentingSheet { route = .review(id) }
+    }
+
+    /// Any sheet, cover, popover or alert up in the app, including our own review.
+    private var isPresentingSheet: Bool {
+        UIApplication.shared.connectedScenes.contains {
+            ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil
         }
     }
 
