@@ -5,8 +5,8 @@ struct ProfileView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @Query private var profiles: [UserProfile]
-    @Query private var allEntries: [FoodEntry]
 
+    @State private var entryCount = 0
     @State private var showResetConfirm = false
     @State private var showWipeConfirm = false
     @State private var persistenceError: String?
@@ -39,6 +39,7 @@ struct ProfileView: View {
                 }
             }
         }
+        .onAppear(perform: refreshEntryCount)
     }
 
     private func content(_ profile: UserProfile) -> some View {
@@ -217,7 +218,7 @@ struct ProfileView: View {
     private var dataSection: some View {
         Section("Dati") {
             LabeledContent("Alimenti registrati") {
-                Text("\(allEntries.count)")
+                Text("\(entryCount)")
                     .foregroundStyle(Theme.muted)
             }
 
@@ -304,29 +305,33 @@ struct ProfileView: View {
     }
 
     private func wipeEntries() {
-        for entry in allEntries {
-            modelContext.delete(entry)
+        saveChangesOrRollback {
+            try modelContext.delete(model: FoodEntry.self)
         }
-        saveChangesOrRollback()
     }
 
     private func resetAll() {
-        for entry in allEntries {
-            modelContext.delete(entry)
+        saveChangesOrRollback {
+            try modelContext.delete(model: FoodEntry.self)
+            for p in profiles {
+                modelContext.delete(p)
+            }
         }
-        for p in profiles {
-            modelContext.delete(p)
-        }
-        saveChangesOrRollback()
     }
 
-    private func saveChangesOrRollback() {
+    private func saveChangesOrRollback(_ changes: () throws -> Void) {
         do {
+            try changes()
             try modelContext.save()
         } catch {
             modelContext.rollback()
             persistenceError = "I dati non sono stati modificati. Riprova."
         }
+        refreshEntryCount()
+    }
+
+    private func refreshEntryCount() {
+        entryCount = (try? modelContext.fetchCount(FetchDescriptor<FoodEntry>())) ?? 0
     }
 }
 

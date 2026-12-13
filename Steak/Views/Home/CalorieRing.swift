@@ -24,6 +24,8 @@ struct CalorieRing: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(displayedAmount.kcalText)
                         .font(.steakNumber(.largeTitle, weight: .black).monospacedDigit())
+                        .contentTransition(.numericText(value: displayedAmount))
+                        .animation(reduceMotion ? nil : .smooth, value: displayedAmount)
                     Text(isOver ? "kcal in più" : "kcal rimaste")
                         .font(.steak(.title3, weight: .bold))
                     ProgressView(value: progress).tint(.white)
@@ -54,7 +56,8 @@ struct CalorieRing: View {
                     .tracking(1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.45)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericText(value: displayedAmount))
+                    .animation(reduceMotion ? nil : .smooth, value: displayedAmount)
                 Text(isOver ? "kcal in più" : "kcal rimaste")
                     .font(.steak(.subheadline, weight: .bold))
             }
@@ -110,6 +113,8 @@ struct MacroBar: View {
             if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text("\(value.gramsText) / \(target.gramsText) g")
                 .font(.steak(.subheadline).monospacedDigit())
+                .contentTransition(.numericText(value: value))
+                .animation(reduceMotion ? nil : .smooth, value: value)
         }
     }
 }
