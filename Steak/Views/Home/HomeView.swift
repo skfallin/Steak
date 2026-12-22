@@ -55,22 +55,11 @@ struct HomeView: View {
     }
 
     private var dayPicker: some View {
-        DatePicker(
-            "Scegli il giorno",
-            selection: Binding(
-                get: { selectedDay },
-                set: {
-                    selectedDay = Calendar.current.startOfDay(for: $0)
-                    isPickingDay = false
-                    dayPicks += 1
-                }
-            ),
-            in: ...Date.now,
-            displayedComponents: .date
-        )
-        .datePickerStyle(.graphical)
-        .labelsHidden()
-        .environment(\.locale, Locale(identifier: "it_IT"))
+        DiaryCalendar(selectedDay: selectedDay) {
+            selectedDay = Calendar.current.startOfDay(for: $0)
+            isPickingDay = false
+            dayPicks += 1
+        }
         .padding()
         .frame(minWidth: 320)
         .presentationCompactAdaptation(.popover)
