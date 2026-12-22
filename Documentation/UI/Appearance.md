@@ -10,7 +10,7 @@ The dynamic palette keeps the light design's original colors. Dark mode uses bur
 - `Steak/SteakApp.swift`: app-wide appearance and adaptive tint.
 - `Steak/Shared/GlassStyle.swift`: dynamic surfaces, foregrounds, outlines, shadows and buttons.
 - `Steak/Views/Profile/ProfileView.swift`: accessible native theme picker.
-- Home, CalorieRing, Add and Onboarding views: separate fixed illustration colors from adaptive UI colors.
+- Home, CalorieCard, Add and Onboarding views: separate fixed illustration colors from adaptive UI colors.
 - ManualFoodForm, PortionPickerSheet and EditFoodEntrySheet: inherit appearance from the presentation.
 
 ## Verification

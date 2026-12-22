@@ -76,7 +76,7 @@
 Steak is an iPhone food journal for logging meals from dish photos, product barcodes, Open Food Facts searches, or manual entries. Its source is available under a noncommercial license; it is not OSI-approved open source software.
 
 <p align="center">
-  <img src="Documentation/Screenshots/home-light.png" alt="Home in light mode: remaining calories ring and macro progress" width="240">
+  <img src="Documentation/Screenshots/home-light.png" alt="Home in light mode: steak in a pan with the remaining calories, and macro progress" width="240">
   <img src="Documentation/Screenshots/home-dark.png" alt="Home in dark mode" width="240">
   <img src="Documentation/Screenshots/profile-goal.png" alt="Profile with a typed custom daily calorie goal" width="240">
 </p>

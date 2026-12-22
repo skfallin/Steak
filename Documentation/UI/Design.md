@@ -4,20 +4,20 @@
 
 User brief: maximalist, cartoon-like, red and white, related to the cut of meat in the existing app icon. Antislop was applied during implementation, as requested, without changing project instructions or installing skills.
 
-ENERGY 3 / RHYTHM 2 / MOTION 1. A bold food diary for daily use, with a large calorie focal point, quieter nutrition rows, and restrained interaction feedback.
+ENERGY 3 / RHYTHM 2 / MOTION 1, except the steak pan on Home (see the calorie hero). A bold food diary for daily use, with a large calorie focal point, quieter nutrition rows, and restrained interaction feedback.
 
 ## Decisions
 
 - Deep meat red and warm white translate the existing icon into legible interface colors.
 - Burgundy outlines and solid offset shadows are reserved for raised elements (the calorie hero and buttons), which read like physical stickers. Flat panels, list rows and macro bars are separated by fill alone.
-- Typography (2026-12-12, supersedes the New York decision) is a two-font pairing chosen by the user. Text and UI use Space Grotesk (OFL, bundled variable font): buttons, meal titles, food names, labels, forms and navigation titles. Important numbers and the brand use SF Pro Rounded heavy/black (`Font.steakNumber`): the "steak." logo, the ring kcal number, Assunte/Obiettivo, the big kcal in the portion sheet and onboarding plan, and the kcal and macro totals of the share card. **Single font rule: every kcal value uses `Font.steakNumber`** (heavy/black for hero numbers, semibold on rows, subtotals and the Profile kcal values, never black there); grams, dates and all text stay Space Grotesk. Roles stay native iOS text styles (large-title headings, title2 sections, headline actions, body text) through `Font.steak(_:weight:)`, which scales with Dynamic Type. Tab bar labels and the selected value of menu pickers stay in SF: on iOS 26 they ignore the SwiftUI font and the `UITabBarItem` appearance override. Onboarding and brand titles use scalable largeTitle instead of oversized fixed fonts.
-- The calorie hero is a plain white circular progress ring on the red card with the number inside. The earlier asymmetrical steak silhouette (`SteakCut`) was removed: it made progress hard to read and was the main source of visual noise.
+- Typography (2026-12-12, supersedes the New York decision) is a two-font pairing chosen by the user. Text and UI use Space Grotesk (OFL, bundled variable font): buttons, meal titles, food names, labels, forms and navigation titles. Important numbers and the brand use SF Pro Rounded heavy/black (`Font.steakNumber`): the "steak." logo, the kcal number of the calorie card, Assunte/Obiettivo, the big kcal in the portion sheet and onboarding plan, and the kcal and macro totals of the share card. **Single font rule: every kcal value uses `Font.steakNumber`** (heavy/black for hero numbers, semibold on rows, subtotals and the Profile kcal values, never black there); grams, dates and all text stay Space Grotesk. Roles stay native iOS text styles (large-title headings, title2 sections, headline actions, body text) through `Font.steak(_:weight:)`, which scales with Dynamic Type. Tab bar labels and the selected value of menu pickers stay in SF: on iOS 26 they ignore the SwiftUI font and the `UITabBarItem` appearance override. Onboarding and brand titles use scalable largeTitle instead of oversized fixed fonts.
+- The calorie hero (2026-12-22, supersedes the plain white ring) is the red card with a steak in a pan that breaks out of its top edge, like a sticker with a cream outline. The steak cooks with the day's progress (`Doneness`: Cruda, then up to Bruciata over the goal). The pan is centered on the card; number, unit, doneness, white progress bar and Assunte/Obiettivo sit below it, so progress never depends on reading the picture. The earlier asymmetrical steak silhouette (`SteakCut`) stays removed: it made progress hard to read. Motion: adding food tosses the steak and the number changes only when it lands (Home must be visible, the toss waits for it); a tap makes it hop, a horizontal drag turns the pan, vertical drags scroll the list. Less food, another goal or another day never toss. With Reduce Motion everything is still and values just change. The picture is a Metal shader (`SteakPan.metal`) that stops drawing about 12 seconds after the last movement.
 - The meat motif is the bundled steak PNG (`SteakIllustration`), used on onboarding and the Profile hero. The original app icon is unchanged.
 - The cream light theme and burgundy dark theme share the same geometry. Profile > Appearance > Theme offers Light, Dark and System; System is the default. The red-and-white meat illustration keeps its fixed colors in both appearances.
 - Red is concentrated in the calorie summary, brand, selected navigation and primary actions; details sit on cream or white.
 - Forms retain native editing, validation and pickers. Onboarding no longer shows an inert imperial-unit toggle; its metric behavior is stated explicitly, with units editable later in Profile.
 - Navigation uses the native iOS 26 Liquid Glass tab bar with Diary, Add food and Profile, retaining the adaptive red selection tint. The opaque custom panel and its top divider are removed; tab sizing and accessibility are managed by the system. At accessibility text sizes, the calorie summary and macro labels switch to vertical layouts rather than squeeze inside illustration geometry.
-- New button and progress animations respect Reduce Motion. No ornamental continuous animation was added.
+- New button and progress animations respect Reduce Motion. The only ornamental motion is the steak pan: it sways and steams for about 12 seconds, then stops.
 
 ## Cleanup pass (2026-11-10)
 
@@ -27,7 +27,7 @@ Audit follow-up; the direction above stands, with less decoration.
 - Lookup: "product has no nutrition data" and "lookup failed" are separate alerts. The first offers a manual form prefilled with barcode, name and brand; the second offers Retry. A barcode already logged locally is reused when Open Food Facts cannot answer.
 - Open Food Facts parsing: localized and generic product names, kJ fallback for energy, quantity label in search rows, millilitre servings (treated as grams, see the `shortcut:` comment), and search waits for the rate limiter instead of failing.
 - Add food: plain header, flat search rows with brand and quantity, "Add manually" next to the search toggle, portion sheet action pinned at the bottom so it is visible at the medium detent.
-- Home: the hero shows the ring plus Eaten and Goal; decorative header, icons and the "Foods" stat are gone. Copy is literal ("kcal left", "Nothing logged today").
+- Home: the hero shows the steak pan, what is left, the progress bar, Eaten and Goal; decorative header, icons and the "Foods" stat are gone. Copy is literal ("kcal left", "Nothing logged today").
 - Onboarding: the goal step (lose, maintain, gain) was unreachable and is now step 7 of 8.
 - Edit entry: grams are editable for manual entries too, and are shown without a trailing ".0".
 - Profile: title "Profile"; height and weight show the current value as the prompt and commit when the field loses focus.
@@ -54,7 +54,7 @@ Verification: Debug simulator build, `git diff --check`, `Tests/FoodPortionCheck
 ## Space Grotesk and SF Pro Rounded (2026-12-12)
 
 - The New York serif is gone: no `.fontDesign(.serif)` at the root (the root now sets `.font(.steak(.body))`) and no serif anywhere in the sources.
-- `Font.steak(_ style, weight:)` returns `Font.custom("Space Grotesk", size:, relativeTo: style)` with the iOS default point size of the style, so Dynamic Type keeps working; the default weight is regular (semibold for `.headline`). `Font.steakNumber(_ style, weight:)` and `Font.steakNumber(size:weight:)` return `.system(design: .rounded)`, heavy by default; the ring number is 62 pt black with `.monospacedDigit()` and +1 tracking.
+- `Font.steak(_ style, weight:)` returns `Font.custom("Space Grotesk", size:, relativeTo: style)` with the iOS default point size of the style, so Dynamic Type keeps working; the default weight is regular (semibold for `.headline`). `Font.steakNumber(_ style, weight:)` and `Font.steakNumber(size:weight:)` return `.system(design: .rounded)`, heavy by default; the calorie card number is 62 pt black with `.monospacedDigit()`.
 - Font file: `Steak/Resources/Fonts/SpaceGrotesk.ttf` (variable, `wght` 300-700, from github.com/google/fonts `ofl/spacegrotesk`) plus `OFL.txt`. The project uses a synchronized root group, so both are bundled automatically (flat in the app bundle). The project generates its Info.plist, so the font is registered at runtime: `AppFonts.register()` in `SteakApp.init` registers only `SpaceGrotesk.ttf` (`Bundle.main.url(forResource:withExtension:)`, `CTFontManagerRegisterFontsForURL(.process)`), ignores `alreadyRegistered`, and in DEBUG asserts the error and that `UIFont(name: "SpaceGrotesk-Light")` resolves (the variable font's default instance name). The `.weight()` modifier does move the variable axis (bold titles and regular body text are clearly different on screen), so no static instances were needed.
 - Navigation bar titles are UIKit-drawn: `AppFonts.uiFont` builds a Space Grotesk descriptor with the `wght` variation (700 large title, 600 inline) scaled only by `UIFontMetrics` (the base size is the text style's size at the `.large` category, so it is not scaled twice), used in `UINavigationBar.appearance()`.
 - SF Symbol images keep a system font (they were converted back by hand); everything else that had a text style or `design: .serif` was mapped to one of the two fonts.
@@ -130,7 +130,7 @@ The repository has no test target, formatter configuration or linter task. Xcode
 - PASS R-27: empty diary, search loading/error, save alerts, permission denial and scanner failure branches are retained.
 - PASS R-33/R-34: UI changes were authored directly in Swift; the fixed light theme is consistent across sheets.
 - PASS R-35 (build/run portion): simulator build and visible app operation verified. Exhaustive interaction coverage remains NOT VERIFIED as listed above.
-- PASS purpose/liveliness: bold focal calorie ring, steak illustration, outlined raised controls, varied content hierarchy, and explicit dials give the product a specific identity.
+- PASS purpose/liveliness: focal calorie card with the cooking steak, steak illustration, outlined raised controls, varied content hierarchy, and explicit dials give the product a specific identity.
 - NOT VERIFIED R-03/R-32 full coverage: representative phone sizes, maximum-text Home and sheet dismissal were exercised; exhaustive breakpoints and keyboard traversal were not.
 
 ## Screenshots
@@ -145,6 +145,6 @@ The repository has no test target, formatter configuration or linter task. Xcode
 
 ## Changed source files
 
-`Steak/Shared/GlassStyle.swift`, `Steak/SteakApp.swift`, `Steak/Views/Home/HomeView.swift`, `Steak/Views/Home/CalorieRing.swift`, `Steak/Views/Home/EditFoodEntrySheet.swift`, `Steak/Views/Add/AddView.swift`, `Steak/Views/Add/ManualFoodForm.swift`, `Steak/Views/Add/PortionPickerSheet.swift`, `Steak/Views/Onboarding/OnboardingView.swift`, `Steak/Views/Profile/ProfileView.swift`.
+`Steak/Shared/GlassStyle.swift`, `Steak/SteakApp.swift`, `Steak/Views/Home/HomeView.swift`, `Steak/Views/Home/CalorieCard.swift`, `Steak/Views/Home/EditFoodEntrySheet.swift`, `Steak/Views/Add/AddView.swift`, `Steak/Views/Add/ManualFoodForm.swift`, `Steak/Views/Add/PortionPickerSheet.swift`, `Steak/Views/Onboarding/OnboardingView.swift`, `Steak/Views/Profile/ProfileView.swift`.
 
 The pre-existing uncommitted view changes and edit-entry implementation were retained. The dedicated `Steak UI Review` simulator was shut down after verification; the main iPhone 17 Pro simulator has the final build open. No commit or push was made.
