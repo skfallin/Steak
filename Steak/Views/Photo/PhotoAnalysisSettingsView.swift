@@ -72,7 +72,7 @@ struct PhotoAnalysisSettingsView: View {
                 }
                 if settings.kind == .anthropic {
                     Picker("Modello", selection: $settings.anthropicModel) {
-                        Text("Sonnet 5.5").tag(AnthropicModel.sonnet)
+                        Text("Sonnet 5.6").tag(AnthropicModel.sonnet)
                         Text("Haiku 5.5").tag(AnthropicModel.haiku)
                     }
                 }
@@ -218,13 +218,13 @@ struct PhotoAnalysisSettingsView: View {
 }
 
 extension AIProviderSettings {
-    /// "Anthropic · Sonnet 5.5"; nil when the analysis is not configured.
+    /// "Anthropic · Sonnet 5.6"; nil when the analysis is not configured.
     static func currentSummary() -> String? {
         let settings = load(from: .standard)
         guard settings.issue(hasKey: KeychainStore().read(account: settings.keychainAccount) != nil) == nil else { return nil }
         switch settings.kind {
         case .anthropic:
-            return "Anthropic · " + (settings.anthropicModel == .sonnet ? "Sonnet 5.5" : "Haiku 5.5")
+            return "Anthropic · " + (settings.anthropicModel == .sonnet ? "Sonnet 5.6" : "Haiku 5.5")
         case .openAICompatible:
             return "Compatibile OpenAI · " + settings.modelName
         }

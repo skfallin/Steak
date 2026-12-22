@@ -71,7 +71,9 @@ enum AnalysisResponseParser {
         case .anthropic:
             guard let response = try? JSONDecoder().decode(AnthropicResponse.self, from: body) else { throw .invalidResponse }
             if response.stopReason == "refusal" { throw .refused }
-            if response.stopReason == "max_tokens" { throw .truncated }
+            if response.stopReason == "max_tokens" || response.stopReason == "model_context_window_exceeded" { throw .truncated }
+            // Sonnet 5.6: the text may be unfinished even if it looks like JSON.
+            if response.stopReason == "schema_enforcement_failed" { throw .invalidResponse }
             // Thinking blocks may come first: take the first text block.
             guard let first = response.content?.first(where: { $0.type == "text" })?.text else { throw .invalidResponse }
             text = first

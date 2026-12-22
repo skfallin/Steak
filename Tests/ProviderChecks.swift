@@ -36,7 +36,7 @@ struct ProviderChecks {
         precondition(request.value(forHTTPHeaderField: "content-type") == "application/json")
         precondition(request.httpBody == nil && request.timeoutInterval == 120)
         let object = json(body)
-        precondition(object["model"] as? String == "claude-sonnet-5-5" && object["max_tokens"] as? Int == 16000)
+        precondition(object["model"] as? String == "claude-sonnet-5-6" && object["max_tokens"] as? Int == 16000)
         precondition(object["temperature"] == nil && object["thinking"] == nil)
         precondition((object["system"] as? String)?.isEmpty == false)
         let outputConfig = object["output_config"] as! [String: Any]
@@ -102,6 +102,8 @@ struct ProviderChecks {
         precondition(ok.dishName == "Pasta" && ok.ingredients.count == 1)
         fails(.refused) { _ = try AnalysisResponseParser.payload(kind: .anthropic, statusCode: 200, body: anthropicBody(text: valid, stop: "refusal")) }
         fails(.truncated) { _ = try AnalysisResponseParser.payload(kind: .anthropic, statusCode: 200, body: anthropicBody(text: "{\"is", stop: "max_tokens")) }
+        fails(.truncated) { _ = try AnalysisResponseParser.payload(kind: .anthropic, statusCode: 200, body: anthropicBody(text: valid, stop: "model_context_window_exceeded")) }
+        fails(.invalidResponse) { _ = try AnalysisResponseParser.payload(kind: .anthropic, statusCode: 200, body: anthropicBody(text: valid, stop: "schema_enforcement_failed")) }
         fails(.invalidResponse) { _ = try AnalysisResponseParser.payload(kind: .anthropic, statusCode: 200, body: anthropicBody(text: "non lo so")) }
         fails(.invalidResponse) { _ = try AnalysisResponseParser.payload(kind: .anthropic, statusCode: 200, body: Data("not json".utf8)) }
         let onlyThinking = try! JSONSerialization.data(withJSONObject: ["stop_reason": "end_turn", "content": [["type": "thinking", "thinking": "x"]]] as [String: Any])
@@ -146,7 +148,7 @@ struct ProviderChecks {
         precondition(settings(.openAICompatible, url: "https://api.example.com/v1").issue(hasKey: false) == .missingModel)
         precondition(settings(.openAICompatible, url: "https://api.example.com/v1", model: "  ").issue(hasKey: false) == .missingModel)
         precondition(settings(.anthropic).keychainAccount == "anthropic" && settings(.openAICompatible).keychainAccount == "openAICompatible")
-        precondition(settings(.anthropic).modelName == "claude-sonnet-5-5")
+        precondition(settings(.anthropic).modelName == "claude-sonnet-5-6")
         precondition(AIProviderSettings(kind: .anthropic, anthropicModel: .haiku, baseURL: "", customModel: "").modelName == "claude-haiku-5-5")
         precondition(settings(.openAICompatible, model: " llava ").modelName == "llava")
 

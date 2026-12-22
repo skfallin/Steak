@@ -11,7 +11,7 @@ struct ProfileView: View {
     @State private var showResetConfirm = false
     @State private var showWipeConfirm = false
     @State private var persistenceError: String?
-    /// "Anthropic · Sonnet 5.5", or nil when the photo analysis is not configured.
+    /// "Anthropic · Sonnet 5.6", or nil when the photo analysis is not configured.
     @State private var photoAnalysisSummary: String?
     @FocusState private var focusedField: Field?
 

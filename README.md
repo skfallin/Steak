@@ -245,7 +245,7 @@ This requires a signing team whose provisioning profile includes the Time Sensit
 2. **Recommended:** Set a monthly spend limit on your Console workspace before using the key on your phone.
 3. In Steak, open **Profilo → Analisi foto**, select **Anthropic**, paste the key, and tap **Salva chiave**.
 4. Choose a model:
-   - `claude-sonnet-5-5` (**Sonnet 5.5**, default)
+   - `claude-sonnet-5-6` (**Sonnet 5.6**, default)
    - `claude-haiku-5-5` (**Haiku 5.5**, alternative)
 
 Requests are sent to `https://api.anthropic.com/v1/messages` (`anthropic-version: 2026-10-21`).

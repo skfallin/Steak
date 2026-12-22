@@ -5,7 +5,7 @@ enum AIProviderKind: String, CaseIterable, Sendable {
 }
 
 enum AnthropicModel: String, CaseIterable, Sendable {
-    case sonnet = "claude-sonnet-5-5"
+    case sonnet = "claude-sonnet-5-6"
     case haiku = "claude-haiku-5-5"
 }
 
