@@ -8,6 +8,8 @@ struct HomeView: View {
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var lastActive = Date.now
     @State private var isPickingDay = false
+    /// Days changed by hand; `selectedDay` alone also moves at midnight and on coming back to the app.
+    @State private var dayPicks = 0
 
     private var isShowingToday: Bool { Calendar.current.isDateInToday(selectedDay) }
 
@@ -20,7 +22,10 @@ struct HomeView: View {
                 .toolbar {
                     if !isShowingToday {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Oggi") { selectedDay = Calendar.current.startOfDay(for: .now) }
+                            Button("Oggi") {
+                                selectedDay = Calendar.current.startOfDay(for: .now)
+                                dayPicks += 1
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
@@ -29,6 +34,7 @@ struct HomeView: View {
                     }
                 }
         }
+        .sensoryFeedback(.selection, trigger: dayPicks)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
@@ -56,6 +62,7 @@ struct HomeView: View {
                 set: {
                     selectedDay = Calendar.current.startOfDay(for: $0)
                     isPickingDay = false
+                    dayPicks += 1
                 }
             ),
             in: ...Date.now,
@@ -116,7 +123,8 @@ private struct DiaryList: View {
         List {
             VStack(alignment: .leading, spacing: Layout.xxLarge) {
                 PendingDishesCard()
-                ringCard(summary)
+                CalorieCard(consumed: summary.calories, goal: Double(goal))
+                    .id(day) // another day is another steak: it must not toss when browsing
                 macroCard(summary)
                 if entries.isEmpty {
                     emptyState
@@ -145,8 +153,9 @@ private struct DiaryList: View {
         .scrollContentBackground(.hidden)
         .background(Theme.paper)
         .contentMargins(.bottom, Layout.xxLarge, for: .scrollContent)
-        // Opaque edge: the collapsed title must not sit on the red ring card.
+        // Opaque edge: the collapsed title must not sit on the red calorie card.
         .scrollEdgeEffectStyle(.hard, for: .top)
+        .errorHaptic(when: persistenceFailure != nil)
         .alert(
             persistenceFailure?.title ?? "",
             isPresented: Binding(
@@ -184,49 +193,6 @@ private struct DiaryList: View {
     }
 
     // MARK: - Summary
-
-    private func ringCard(_ summary: ShareSummary) -> some View {
-        VStack(alignment: .leading, spacing: Layout.medium) {
-            CalorieRing(consumed: summary.calories, goal: Double(goal))
-                .frame(maxWidth: .infinity)
-                .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 218)
-
-            Rectangle().fill(.white.opacity(0.45)).frame(height: 1)
-
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: Layout.large) { dailyStats(summary) }
-                } else {
-                    HStack(spacing: Layout.medium) { dailyStats(summary) }
-                }
-            }
-            .foregroundStyle(.white)
-        }
-        .padding(Layout.xLarge)
-        .steakPanel(fill: .steakAccent, radius: 28, raised: true)
-    }
-
-    private func dailyStats(_ summary: ShareSummary) -> some View {
-        Group {
-            statLine(label: "Assunte", value: summary.calories)
-            statLine(label: "Obiettivo", value: Double(goal))
-        }
-    }
-
-    private func statLine(label: String, value: Double) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.steak(.subheadline))
-                .foregroundStyle(.white.opacity(0.85))
-            Text("\(value.kcalText) kcal")
-                .font(.steakNumber(.title3).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .contentTransition(.numericText(value: value))
-                .animation(reduceMotion ? nil : .smooth, value: value)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 
     private func macroCard(_ summary: ShareSummary) -> some View {
         let targets = CalorieCalculator.macroTargets(totalCalories: goal)

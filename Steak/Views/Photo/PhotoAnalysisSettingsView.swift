@@ -40,6 +40,9 @@ struct PhotoAnalysisSettingsView: View {
         .navigationTitle("Analisi foto")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refreshKeyState)
+        .sensoryFeedback(.selection, trigger: settings.kind)
+        .sensoryFeedback(.selection, trigger: settings.anthropicModel)
+        .errorHaptic(when: keyError != nil)
         .onChange(of: settings) { _, new in new.save(to: .standard) }
         .onChange(of: focusedField) { old, _ in
             if let old { touched.insert(old) }
@@ -52,6 +55,7 @@ struct PhotoAnalysisSettingsView: View {
         .confirmationDialog("Rimuovere la chiave API?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
             Button("Rimuovi chiave", role: .destructive) {
                 keychain.delete(account: settings.keychainAccount)
+                Haptics.success()
                 refreshKeyState()
             }
             Button("Annulla", role: .cancel) {}
@@ -202,6 +206,7 @@ struct PhotoAnalysisSettingsView: View {
         do {
             try keychain.save(trimmedDraft, account: settings.keychainAccount)
             keyError = nil
+            Haptics.success()
             isReplacingKey = false
             focusedField = nil
         } catch {

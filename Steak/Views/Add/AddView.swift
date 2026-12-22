@@ -372,6 +372,7 @@ struct AddView: View {
             }
             .presentationDetents([.large])
         }
+        .errorHaptic(when: photoError != nil || vm.notFound != nil || vm.lookupFailed != nil)
         .alert("Foto non importate", isPresented: Binding(
             get: { photoError != nil },
             set: { if !$0 { photoError = nil } }

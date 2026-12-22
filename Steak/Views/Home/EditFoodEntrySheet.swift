@@ -168,6 +168,7 @@ struct EditFoodEntrySheet: View {
                 }
             }
         }
+        .errorHaptic(when: saveError != nil)
         .alert("Salvataggio non riuscito", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }
@@ -176,6 +177,7 @@ struct EditFoodEntrySheet: View {
         } message: {
             Text(saveError ?? "Controlla pasto e grammi, poi riprova.")
         }
+        .sensoryFeedback(.selection, trigger: day)
         .interactiveDismissDisabled(isDirty)
     }
 
@@ -216,6 +218,7 @@ struct EditFoodEntrySheet: View {
 
         do {
             try modelContext.save()
+            Haptics.success()
             dismiss()
         } catch {
             modelContext.rollback()

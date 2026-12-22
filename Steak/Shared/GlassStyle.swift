@@ -124,6 +124,8 @@ struct SteakButtonStyle: ButtonStyle {
             .offset(y: configuration.isPressed ? 3 : 0)
             .opacity(isEnabled ? 1 : 0.45)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            // On touch-down, with the panel sinking. PressableRowStyle has none: it would buzz on every list scroll.
+            .sensoryFeedback(trigger: configuration.isPressed) { _, pressed in pressed ? .impact(weight: .light) : nil }
     }
 }
 

@@ -180,6 +180,7 @@ private struct QuestionsReview: View {
     private func send() {
         guard isDirty else { return }
         AnalysisEngine.shared.requestRevision(analysis, correction: correction)
+        Haptics.success()
         dismiss()
     }
 }
@@ -336,6 +337,7 @@ private struct ConfirmReview: View {
                 "Totale \(totals.kcal.kcalText) chilocalorie, proteine \(totals.protein.gramsText) grammi, carboidrati \(totals.carbs.gramsText) grammi, grassi \(totals.fat.gramsText) grammi"
             ).post()
         }
+        .errorHaptic(when: saveError)
         .alert("Salvataggio non riuscito", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -501,6 +503,7 @@ private struct ConfirmReview: View {
         focus = nil
         applyEdits() // hand edits first: the revision keeps grams marked as manual
         AnalysisEngine.shared.requestRevision(analysis, correction: text) // saves
+        Haptics.success()
         dismiss()
     }
 }
@@ -573,6 +576,7 @@ private struct FailedReview: View {
             }
         }
         .navigationDestination(isPresented: $showsSettings) { PhotoAnalysisSettingsView() }
+        .errorHaptic(when: deleteFailed)
         .alert("Eliminazione non riuscita", isPresented: $deleteFailed) {
             Button("OK", role: .cancel) {}
         } message: {
