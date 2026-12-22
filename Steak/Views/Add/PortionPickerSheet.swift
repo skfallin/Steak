@@ -75,6 +75,7 @@ struct PortionPickerSheet: View {
                                 Text("Porzioni").tag(FoodPortion.Unit.servings)
                             }
                             .pickerStyle(.segmented)
+                            .sensoryFeedback(.selection, trigger: portion.unit)
                         }
 
                         NumericField(
@@ -131,6 +132,7 @@ struct PortionPickerSheet: View {
                 }
             }
         }
+        .errorHaptic(when: saveError != nil)
         .alert("Salvataggio non riuscito", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }

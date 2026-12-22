@@ -88,7 +88,8 @@ Replaced custom gestures, panels, inputs and navigation headers with native iOS 
 
 - `FoodEntryRow` uses `.accessibilityElement(children: .ignore)` with an explicit combined label; any future status badge must extend it.
 - Modifica swipe tint is neutral gray so it does not blend with destructive Elimina; `"steak."` stays `Theme.ink` like other native large titles.
-- `ToastCenter` is the single haptic source (`ToastStyle.success`/`.warning`) and stays up 10 s under VoiceOver (4.5 s otherwise); `SharePreview` renders at 1x while the exported PNG stays full resolution.
+- Haptics (2026-12-22, supersedes "`ToastCenter` is the single haptic source"): one per touch that does something. Light impact when a `SteakButtonStyle` button goes down; selection for tabs, pickers, chips, torch and a day changed by hand; success for a save, sent answer, wipe or product found; error with every failure alert; the pan has its own. An action that shows a toast gets its outcome haptic only from the toast. Deliberately silent: opening rows and sheets, cancelling, typing, scrolling, and anything no touch caused (midnight, analysis finished). Helpers in `Shared/Haptics.swift`.
+- `ToastCenter` plays the haptic of its toast (`ToastStyle.success`/`.warning`) and stays up 10 s under VoiceOver (4.5 s otherwise); `SharePreview` renders at 1x while the exported PNG stays full resolution.
 - Inline navigation titles are fixed at 17 pt (matching system capping; Large Content Viewer covers bar items).
 - On the onboarding `Età` row, only the value opens the menu picker (native menu `Picker` ignores flexible width); the ~0.4 s press-dim delay on Home `List` rows is accepted as system touch delay to preserve scroll and swipe.
 - `PressableRowStyle` stays on Home rows because the clear `listRowBackground` hides the default `List` highlight.

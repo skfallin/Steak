@@ -100,6 +100,7 @@ struct PhotoContextSheet: View {
                 }
             }
         }
+        .errorHaptic(when: saveError)
         .alert("Salvataggio non riuscito", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         } message: {

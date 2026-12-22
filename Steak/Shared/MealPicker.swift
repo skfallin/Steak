@@ -7,14 +7,17 @@ struct MealPicker: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            menu
-        } else {
-            ViewThatFits(in: .horizontal) {
-                picker(title: "Pasto").pickerStyle(.segmented)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
                 menu
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    picker(title: "Pasto").pickerStyle(.segmented)
+                    menu
+                }
             }
         }
+        .sensoryFeedback(.selection, trigger: selection)
     }
 
     /// Outside a Form a menu picker shows only its value, so the label is drawn here.

@@ -44,6 +44,7 @@ struct ShareExportSheet: View {
                         ForEach(ShareDetail.allCases, id: \.self) { Text($0.label) }
                     }
                     .pickerStyle(.segmented)
+                    .sensoryFeedback(.selection, trigger: detail)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 } header: {
@@ -61,6 +62,7 @@ struct ShareExportSheet: View {
                         ForEach(ShareFormat.allCases, id: \.self) { Text($0.label) }
                     }
                     .pickerStyle(.segmented)
+                    .sensoryFeedback(.selection, trigger: format)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }

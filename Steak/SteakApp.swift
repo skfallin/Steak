@@ -147,6 +147,7 @@ struct MainTabView: View {
             }
         }
         .tint(.steakTint)
+        .sensoryFeedback(.selection, trigger: selection)
         .overlay(alignment: .bottom) {
             // Sits above the floating tab bar; only the capsule itself takes touches.
             ToastOverlay().padding(.bottom, 72)

@@ -123,6 +123,7 @@ struct ManualFoodForm: View {
                 }
             }
         }
+        .errorHaptic(when: saveError != nil)
         .alert("Salvataggio non riuscito", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }

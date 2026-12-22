@@ -379,6 +379,8 @@ struct TorchButton: View {
         // Toolbar item: the bar supplies the glass and the tap target.
         Button("Torcia", systemImage: isOn ? "flashlight.on.fill" : "flashlight.off.fill", action: toggleTorch)
         .accessibilityValue(isOn ? "Accesa" : "Spenta")
+        // Only for a tap: the torch also goes out by itself with the capture session.
+        .sensoryFeedback(trigger: isOn) { _, _ in isScannerActive ? .selection : nil }
         // The torch goes out with the capture session.
         .onChange(of: isScannerActive) { _, active in
             if !active { isOn = false }

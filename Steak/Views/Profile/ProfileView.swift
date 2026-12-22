@@ -82,6 +82,7 @@ struct ProfileView: View {
             .listRowBackground(Theme.surface)
         }
         .steakForm()
+        .sensoryFeedback(.selection, trigger: menuChoices(profile))
         // The decimal pad has no return key; scrolling ends editing and commits.
         .scrollDismissesKeyboard(.immediately)
         .contentMargins(.top, Layout.small, for: .scrollContent)
@@ -282,6 +283,7 @@ struct ProfileView: View {
         } message: {
             Text("Profilo e cronologia verranno cancellati e la configurazione ripartirà da capo.")
         }
+        .errorHaptic(when: persistenceError != nil)
         .alert("Dati non aggiornati", isPresented: Binding(
             get: { persistenceError != nil },
             set: { if !$0 { persistenceError = nil } }
@@ -304,6 +306,11 @@ struct ProfileView: View {
     }
 
     // MARK: - Helpers
+
+    /// Everything chosen from a menu; typed fields stay silent.
+    private func menuChoices(_ profile: UserProfile) -> [AnyHashable] {
+        [appearance, profile.sex, profile.age, profile.activity, profile.goal, profile.units]
+    }
 
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -339,7 +346,10 @@ struct ProfileView: View {
         AnalysisEngine.shared.cancelAll()
         if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
-        }) { DishPhotoStore.deleteAll() }
+        }) {
+            DishPhotoStore.deleteAll()
+            Haptics.success()
+        }
     }
 
     private func resetAll() {
@@ -350,7 +360,10 @@ struct ProfileView: View {
             for p in profiles {
                 modelContext.delete(p)
             }
-        }) { DishPhotoStore.deleteAll() }
+        }) {
+            DishPhotoStore.deleteAll()
+            Haptics.success()
+        }
     }
 
     /// A pending "Annulla" must not bring back an entry the user just wiped.

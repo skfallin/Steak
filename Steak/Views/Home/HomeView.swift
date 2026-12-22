@@ -8,6 +8,8 @@ struct HomeView: View {
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var lastActive = Date.now
     @State private var isPickingDay = false
+    /// Days changed by hand; `selectedDay` alone also moves at midnight and on coming back to the app.
+    @State private var dayPicks = 0
 
     private var isShowingToday: Bool { Calendar.current.isDateInToday(selectedDay) }
 
@@ -20,7 +22,10 @@ struct HomeView: View {
                 .toolbar {
                     if !isShowingToday {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Oggi") { selectedDay = Calendar.current.startOfDay(for: .now) }
+                            Button("Oggi") {
+                                selectedDay = Calendar.current.startOfDay(for: .now)
+                                dayPicks += 1
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
@@ -29,6 +34,7 @@ struct HomeView: View {
                     }
                 }
         }
+        .sensoryFeedback(.selection, trigger: dayPicks)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
@@ -56,6 +62,7 @@ struct HomeView: View {
                 set: {
                     selectedDay = Calendar.current.startOfDay(for: $0)
                     isPickingDay = false
+                    dayPicks += 1
                 }
             ),
             in: ...Date.now,
@@ -148,6 +155,7 @@ private struct DiaryList: View {
         .contentMargins(.bottom, Layout.xxLarge, for: .scrollContent)
         // Opaque edge: the collapsed title must not sit on the red calorie card.
         .scrollEdgeEffectStyle(.hard, for: .top)
+        .errorHaptic(when: persistenceFailure != nil)
         .alert(
             persistenceFailure?.title ?? "",
             isPresented: Binding(

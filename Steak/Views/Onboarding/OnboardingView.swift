@@ -83,6 +83,7 @@ struct OnboardingView: View {
                 }
             }
         }
+        .errorHaptic(when: persistenceError != nil)
         .alert("Profilo non salvato", isPresented: Binding(
             get: { persistenceError != nil },
             set: { if !$0 { persistenceError = nil } }
@@ -165,6 +166,7 @@ struct OnboardingView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
+                    .sensoryFeedback(.selection, trigger: age)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .formRow()
                     .background(alignment: .leading) {
@@ -439,6 +441,7 @@ struct OnboardingView: View {
         modelContext.insert(profile)
         do {
             try modelContext.save()
+            Haptics.success()
         } catch {
             modelContext.rollback()
             isFinishing = false
