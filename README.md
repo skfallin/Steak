@@ -149,6 +149,7 @@ Steak/
 ├── Shared/           Theme, typography registration, appearance, unit display, and common helpers
 ├── Views/            Onboarding, Home (including the pan, drawn by the Metal shader SteakPan.metal, DiaryCalendar, ShareCard, and ShareExportSheet), Add/scanner, Photo (context, review, settings), and Profile flows
 ├── Resources/Fonts/  Bundled Space Grotesk variable font (SpaceGrotesk.ttf) and OFL.txt
+├── Resources/Sounds/ Bundled pan recordings (CC0) and CREDITS.md
 └── Assets.xcassets/  App icon and bundled illustrations
 Config/               Info.plist (ATS local networking), Steak.xcconfig, Local.xcconfig.example, and Steak.entitlements
 Tests/                Standalone swiftc unit checks run by scripts/check.sh
@@ -365,6 +366,7 @@ Project Link: [https://github.com/skfallin/Steak](https://github.com/skfallin/St
 
 * [Open Food Facts](https://world.openfoodfacts.org) — community-maintained food database (ODbL / DbCL)
 * [Space Grotesk](https://github.com/floriankarsten/space-grotesk) — variable typeface licensed under the [SIL Open Font License 1.1](Steak/Resources/Fonts/OFL.txt)
+* [Freesound](https://freesound.org) — CC0 recordings of the pan, [credited one by one](Steak/Resources/Sounds/CREDITS.md)
 * [Best-README-Template](https://github.com/othneildrew/Best-README-Template) — README structure template
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

@@ -8,6 +8,7 @@ struct CalorieCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var scene = SteakPanScene()
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var isOnScreen = false
     @State private var isScrolledIn = true
     @ScaledMetric(relativeTo: .largeTitle) private var largeNumberSize: CGFloat = 62
@@ -51,17 +52,24 @@ struct CalorieCard: View {
         .onAppear {
             update()
             isOnScreen = true
+            scene.isVisible = isScrolledIn && scenePhase == .active
         }
-        .onDisappear { isOnScreen = false }
+        .onDisappear {
+            isOnScreen = false
+            scene.isVisible = false // a hidden tab is not updated, so onChange would leave the pan sizzling
+        }
         .onScrollVisibilityChange(threshold: 0.5) { isScrolledIn = $0 }
         .onChange(of: isOnScreen && isScrolledIn && scenePhase == .active) { _, visible in scene.isVisible = visible }
         .onChange(of: consumed) { update() }
         .onChange(of: goal) { update() }
-        .onChange(of: reduceMotion) { update() }
+        .onChange(of: reduceMotion || isLowPower) { update() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
+            isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 
     private func update() {
-        scene.set(consumed: consumed.isFinite ? consumed : 0, goal: goal, reduceMotion: reduceMotion)
+        scene.set(consumed: consumed.isFinite ? consumed : 0, goal: goal, isStill: reduceMotion || isLowPower)
     }
 
     private var accessibilityValue: String {

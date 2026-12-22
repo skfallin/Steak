@@ -5,6 +5,7 @@ struct ProfileView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ToastCenter.self) private var toast
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @AppStorage(PanSounds.storageKey) private var hasPanSounds = true
     @Query private var profiles: [UserProfile]
 
     @State private var entryCount = 0
@@ -72,6 +73,7 @@ struct ProfileView: View {
             .listRowBackground(Color.steakAccent)
             Group {
                 appearanceSection
+                soundSection
                 profileSection(profile)
                 planSection(profile)
                 unitsSection(profile)
@@ -103,6 +105,16 @@ struct ProfileView: View {
             Text("Aspetto")
         } footer: {
             Text("Sistema segue l'aspetto del dispositivo.")
+        }
+    }
+
+    private var soundSection: some View {
+        Section {
+            Toggle("Suoni della padella", isOn: $hasPanSounds)
+        } header: {
+            Text("Suoni")
+        } footer: {
+            Text("Si sentono quando tocchi o lanci la bistecca. Ogni tanto, quando apri il diario, sfrigola da sola. Con l'iPhone in silenzioso non suona nulla.")
         }
     }
 

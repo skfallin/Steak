@@ -83,7 +83,8 @@ final class SteakPanScene: NSObject {
 
     @ObservationIgnored weak var view: MTKView? { didSet { wake() } }
     @ObservationIgnored var isVisible = false { didSet { if isVisible != oldValue { visibilityChanged() } } }
-    @ObservationIgnored private var reduceMotion = false
+    /// Reduce Motion or Low Power Mode: the pan is a still picture, drawn once per change.
+    @ObservationIgnored private var isStill = false
     @ObservationIgnored private(set) var hasValue = false
     @ObservationIgnored private var goal: Double = 0
     @ObservationIgnored private var wanted: Double = 0
@@ -136,6 +137,8 @@ final class SteakPanScene: NSObject {
     /// Falls to zero when something interrupts the act, so the pan eases out of it.
     @ObservationIgnored private var actWeight: Float = 0
     @ObservationIgnored private var isActCancelled = false
+    /// This visit the pan sizzles and its acts are heard. On the others only what the user does makes a sound.
+    @ObservationIgnored private var isSizzling = false
     /// Seconds until the pan greets who came back.
     @ObservationIgnored private var greeting: Float = 0
     // Shared by every day's pan: browsing days must not repeat the same act or line.
@@ -150,15 +153,15 @@ final class SteakPanScene: NSObject {
     // MARK: Input
 
     /// Only more food tosses the steak: a first value, less food or another goal just show up.
-    func set(consumed: Double, goal: Double, reduceMotion: Bool) {
+    func set(consumed: Double, goal: Double, isStill: Bool) {
         // The view calls this again when it comes back on screen: that must not cancel a waiting toss.
-        guard !hasValue || consumed != wanted || goal != self.goal || reduceMotion != self.reduceMotion else { return }
+        guard !hasValue || consumed != wanted || goal != self.goal || isStill != self.isStill else { return }
         let isMoreFood = hasValue && goal == self.goal && consumed > wanted
         hasValue = true
         self.goal = goal
-        self.reduceMotion = reduceMotion
+        self.isStill = isStill
         wanted = consumed
-        if isMoreFood, !reduceMotion {
+        if isMoreFood, !isStill {
             startTossIfNeeded()
         } else {
             settle()
@@ -186,7 +189,7 @@ final class SteakPanScene: NSObject {
     }
 
     private func hop() {
-        guard !reduceMotion else { return }
+        guard !isStill else { return }
         cancelAct()
         flight = Flight(duration: 0.34, height: 0.3, halfTurns: 0, startAngle: angle)
         panLift.velocity = 1.6
@@ -200,10 +203,11 @@ final class SteakPanScene: NSObject {
     private func scald(at point: CGPoint) {
         burn = Burn(id: (burn?.id ?? 0) + 1, point: point)
         send(.burn)
+        PanSounds.shared.play(.burn)
         speak(PanTouch.burnLines, shouting: true)
         hotSpot = SIMD3(Float(point.x), -Float(point.y), 0) / Float(Metrics.unit)
         hotSpot.z = 1
-        if !reduceMotion {
+        if !isStill {
             hop()
             handX.velocity = point.x > 0 ? -2.6 : 2.6
             fire.velocity = 5
@@ -225,13 +229,14 @@ final class SteakPanScene: NSObject {
             held = SIMD2(handX.x, handY.x)
             flick = PanFlick()
             send(.grab)
+            PanSounds.shared.play(.grab)
         }
         self.finger = finger
         let before = handX.x
         let offset = PanTouch.follow(finger) / Float(Metrics.unit)
         handX.jump(to: held.x + offset.x)
         handY.jump(to: held.y + offset.y / cos(Self.pitch))
-        if !reduceMotion { slosh.velocity -= (handX.x - before) * 9 }
+        if !isStill { slosh.velocity -= (handX.x - before) * 9 }
         trackFlick()
         wake()
     }
@@ -240,9 +245,10 @@ final class SteakPanScene: NSObject {
         guard finger != nil else { return }
         if let speed = flick.release() { flip(speed: speed) }
         finger = nil
+        PanSounds.shared.play(.putdown)
         handX.target = 0
         handY.target = 0
-        if reduceMotion {
+        if isStill {
             handX.jump(to: 0)
             handY.jump(to: 0)
         } else {
@@ -259,7 +265,7 @@ final class SteakPanScene: NSObject {
     /// The harder the flick, the higher the steak. It lands on its other side.
     private func flip(speed: Float) {
         guard flight == nil, windup <= 0, delay <= 0 else { return }
-        guard !reduceMotion else { return speak(PanTouch.flipLines) }
+        guard !isStill else { return speak(PanTouch.flipLines) }
         hush()
         let isBig = speed > PanFlick.bigSpeed
         let force = min((speed - PanFlick.minimumSpeed) / (PanFlick.bigSpeed - PanFlick.minimumSpeed), 1)
@@ -269,6 +275,7 @@ final class SteakPanScene: NSObject {
         fire.velocity = 4
         splash(6, power: 0.7)
         send(.launch)
+        PanSounds.shared.play(.toss, volume: 0.6 + 0.4 * force)
     }
 
     private func send(_ kind: Feel.Kind) { feel = Feel(id: (feel?.id ?? 0) + 1, kind: kind) }
@@ -286,7 +293,7 @@ final class SteakPanScene: NSObject {
         isDragging = false
         yaw.target = 0
         pitch.target = 0
-        if reduceMotion {
+        if isStill {
             yaw.jump(to: 0)
             pitch.jump(to: 0)
         }
@@ -299,7 +306,7 @@ final class SteakPanScene: NSObject {
     private var isFaceAUp: Bool { Int((angle / .pi).rounded()).isMultiple(of: 2) }
 
     private func wake() {
-        liveliness = reduceMotion ? 0 : 12
+        liveliness = isStill ? 0 : 12
         guard isVisible, let view, view.isPaused else { return }
         lastFrame = 0
         view.isPaused = false
@@ -307,11 +314,14 @@ final class SteakPanScene: NSObject {
 
     private func visibilityChanged() {
         if isVisible {
+            isSizzling = !isStill && PanSounds.shared.claimSizzle()
             startTossIfNeeded()
-            if reduceMotion { speak() } else if delay <= 0, flight == nil, windup <= 0 { greeting = 0.5 }
+            if isStill { speak() } else if delay <= 0, flight == nil, windup <= 0 { greeting = 0.5 }
             wake()
         } else {
             view?.isPaused = true
+            isSizzling = false
+            PanSounds.shared.setSizzle(0)
             line = nil
             greeting = 0
             act = nil
@@ -337,6 +347,13 @@ final class SteakPanScene: NSObject {
         actTime = 0
         actWeight = 1
         isActCancelled = false
+        guard isSizzling else { return }
+        switch act {
+        case .slide: PanSounds.shared.play(.slide)
+        case .rock: PanSounds.shared.play(.slide, volume: 0.5)
+        case .flare: PanSounds.shared.play(.flare)
+        default: break
+        }
     }
 
     private func cancelAct() {
@@ -360,7 +377,10 @@ final class SteakPanScene: NSObject {
         if actTime >= 1 || actWeight <= 0 {
             self.act = nil
             fire.target = 0
-            if act == .peek, !isActCancelled { squash.velocity = -1.2 }
+            if act == .peek, !isActCancelled {
+                squash.velocity = -1.2
+                if isSizzling { PanSounds.shared.play(.hop, volume: 0.6) }
+            }
         }
     }
 
@@ -390,6 +410,7 @@ final class SteakPanScene: NSObject {
         bend.velocity = -5
         fire.velocity = 5
         splash(6, power: 0.7)
+        PanSounds.shared.play(.toss)
         // The hidden side was on the heat: it is already cooked when it comes up.
         let level = Float(Doneness.cooking(progress: Doneness.progress(consumed: tossing, goal: goal)))
         if isFaceAUp { bottomCooking.jump(to: level) } else { topCooking.jump(to: level) }
@@ -401,6 +422,7 @@ final class SteakPanScene: NSObject {
         squash.velocity = isToss ? -5.5 : -2
         bend.velocity = isToss ? 6 : 2.5
         panLift.velocity = isToss ? -2.6 : -0.8
+        PanSounds.shared.play(isToss ? .landing : .hop)
         guard isToss else { return startTossIfNeeded() }
         panTilt.velocity = -1.6
         fire.velocity = 7
@@ -438,12 +460,12 @@ final class SteakPanScene: NSObject {
         angle = (angle / .pi).rounded() * .pi
         serve(wanted)
         if isVisible { speak() } // the old line may be about another cooking
-        if reduceMotion || !isVisible {
+        if isStill || !isVisible {
             topCooking.jump(to: topCooking.target)
             bottomCooking.jump(to: bottomCooking.target)
             steam.jump(to: steam.target)
         }
-        if reduceMotion {
+        if isStill {
             panLift.jump(to: 0)
             panTilt.jump(to: 0)
             bend.jump(to: 0)
@@ -588,6 +610,8 @@ extension SteakPanScene: MTKViewDelegate {
         step(Float(dt))
         SteakPanRenderer.shared?.draw(self, in: view)
         view.preferredFramesPerSecond = isMoving ? 60 : 30
+        if liveliness < 1.5 { isSizzling = false } // dies down with the sway
+        PanSounds.shared.setSizzle(!isSizzling ? 0 : act == .sizzle ? 0.9 : 0.35)
         if !isMoving, liveliness <= 0 { view.isPaused = true }
     }
 }
