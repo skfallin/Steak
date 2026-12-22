@@ -137,6 +137,8 @@ final class SteakPanScene: NSObject {
     /// Falls to zero when something interrupts the act, so the pan eases out of it.
     @ObservationIgnored private var actWeight: Float = 0
     @ObservationIgnored private var isActCancelled = false
+    /// This visit the pan sizzles and its acts are heard. On the others only what the user does makes a sound.
+    @ObservationIgnored private var isSizzling = false
     /// Seconds until the pan greets who came back.
     @ObservationIgnored private var greeting: Float = 0
     // Shared by every day's pan: browsing days must not repeat the same act or line.
@@ -312,11 +314,13 @@ final class SteakPanScene: NSObject {
 
     private func visibilityChanged() {
         if isVisible {
+            isSizzling = !isStill && PanSounds.shared.claimSizzle()
             startTossIfNeeded()
             if isStill { speak() } else if delay <= 0, flight == nil, windup <= 0 { greeting = 0.5 }
             wake()
         } else {
             view?.isPaused = true
+            isSizzling = false
             PanSounds.shared.setSizzle(0)
             line = nil
             greeting = 0
@@ -343,6 +347,7 @@ final class SteakPanScene: NSObject {
         actTime = 0
         actWeight = 1
         isActCancelled = false
+        guard isSizzling else { return }
         switch act {
         case .slide: PanSounds.shared.play(.slide)
         case .rock: PanSounds.shared.play(.slide, volume: 0.5)
@@ -374,7 +379,7 @@ final class SteakPanScene: NSObject {
             fire.target = 0
             if act == .peek, !isActCancelled {
                 squash.velocity = -1.2
-                PanSounds.shared.play(.hop, volume: 0.6)
+                if isSizzling { PanSounds.shared.play(.hop, volume: 0.6) }
             }
         }
     }
@@ -605,8 +610,8 @@ extension SteakPanScene: MTKViewDelegate {
         step(Float(dt))
         SteakPanRenderer.shared?.draw(self, in: view)
         view.preferredFramesPerSecond = isMoving ? 60 : 30
-        // Dies down with the sway, and stays off when the pan is still.
-        PanSounds.shared.setSizzle(liveliness < 1.5 ? 0 : act == .sizzle ? 0.9 : 0.35)
+        if liveliness < 1.5 { isSizzling = false } // dies down with the sway
+        PanSounds.shared.setSizzle(!isSizzling ? 0 : act == .sizzle ? 0.9 : 0.35)
         if !isMoving, liveliness <= 0 { view.isPaused = true }
     }
 }

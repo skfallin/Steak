@@ -52,8 +52,12 @@ struct CalorieCard: View {
         .onAppear {
             update()
             isOnScreen = true
+            scene.isVisible = isScrolledIn && scenePhase == .active
         }
-        .onDisappear { isOnScreen = false }
+        .onDisappear {
+            isOnScreen = false
+            scene.isVisible = false // a hidden tab is not updated, so onChange would leave the pan sizzling
+        }
         .onScrollVisibilityChange(threshold: 0.5) { isScrolledIn = $0 }
         .onChange(of: isOnScreen && isScrolledIn && scenePhase == .active) { _, visible in scene.isVisible = visible }
         .onChange(of: consumed) { update() }

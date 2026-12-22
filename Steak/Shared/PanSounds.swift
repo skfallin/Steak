@@ -8,6 +8,10 @@ final class PanSounds: @unchecked Sendable {
     }
 
     static let shared = PanSounds()
+    static let storageKey = "panSounds"
+    private static let lastSizzleKey = "panLastSizzle"
+
+    private static var isEnabled: Bool { UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true }
 
     private let queue = DispatchQueue(label: "steak.pan-sounds", qos: .userInitiated)
     // Only touched on `queue`.
@@ -20,7 +24,16 @@ final class PanSounds: @unchecked Sendable {
         queue.async { try? AVAudioSession.sharedInstance().setCategory(.ambient) }
     }
 
+    /// Whether the pan may make noise by itself on this visit. Saying yes starts the wait for the next one.
+    func claimSizzle() -> Bool {
+        let defaults = UserDefaults.standard, now = Date.now
+        guard Self.isEnabled, PanSizzle.isDue(last: defaults.object(forKey: Self.lastSizzleKey) as? Date, now: now) else { return false }
+        defaults.set(now, forKey: Self.lastSizzleKey)
+        return true
+    }
+
     func play(_ effect: Effect, volume: Float = 1) {
+        guard Self.isEnabled else { return }
         queue.async { [self] in
             guard let player = players[effect] ?? Self.load(effect.rawValue, "m4a") else { return }
             players[effect] = player
