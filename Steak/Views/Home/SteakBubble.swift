@@ -7,9 +7,9 @@ struct SteakBubble: View {
     let isBurst: Bool
 
     /// Tip of the tail in the bubble's own space.
-    nonisolated static let tip = UnitPoint(x: 0.16, y: 1)
+    nonisolated static let tip = UnitPoint(x: 0.84, y: 1)
 
-    private static let ink = Color(red: 0.25, green: 0.055, blue: 0.075)
+    fileprivate static let ink = Color(red: 0.25, green: 0.055, blue: 0.075)
 
     var body: some View {
         let shape = BubbleShape(isBurst: isBurst)
@@ -31,13 +31,43 @@ struct SteakBubble: View {
     }
 }
 
+/// The sound of a finger on hot metal, in the same comic hand.
+struct SizzleMark: View {
+    var body: some View {
+        Text("TSSS!")
+            .font(.custom("ChalkboardSE-Bold", fixedSize: 15))
+            .foregroundStyle(SteakBubble.ink)
+            .frame(width: 88, height: 60)
+            .background {
+                Spikes().fill(SteakBubble.ink).offset(x: 2, y: 2)
+                Spikes().fill(Color(red: 1, green: 0.55, blue: 0.2))
+                Spikes().stroke(SteakBubble.ink, style: StrokeStyle(lineWidth: 2.5, lineJoin: .miter))
+            }
+            .rotationEffect(.degrees(-8))
+    }
+}
+
+private struct Spikes: Shape {
+    func path(in rect: CGRect) -> Path {
+        let count = 22
+        var path = Path()
+        path.addLines((0..<count).map { i in
+            let angle = Double(i) / Double(count) * 2 * .pi
+            let reach = i.isMultiple(of: 2) ? (i.isMultiple(of: 4) ? 1 : 0.88) : 0.68
+            return CGPoint(x: rect.midX + rect.width / 2 * reach * cos(angle), y: rect.midY + rect.height / 2 * reach * sin(angle))
+        })
+        path.closeSubpath()
+        return path
+    }
+}
+
 private struct BubbleShape: Shape {
     static let tail: CGFloat = 44
     let isBurst: Bool
 
     func path(in rect: CGRect) -> Path {
         let body = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - Self.tail)
-        let tip = CGPoint(x: rect.minX + rect.width * SteakBubble.tip.x, y: rect.maxY)
+        let tip = CGPoint(x: rect.minX + rect.width * (1 - SteakBubble.tip.x), y: rect.maxY)
         func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: body.minX + body.width * x, y: body.minY + body.height * y) }
         func bolt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: tip.x + x, y: tip.y - y) }
         // Down the right side of the lightning to the tip, and back up the left one.
@@ -56,6 +86,7 @@ private struct BubbleShape: Shape {
             ([at(1, 0.38), at(0.95, 0.47), at(0.89, 0.97)] + lightning + [at(0.07, 0.96), at(0, 0.55)]).forEach { path.addLine(to: $0) }
         }
         path.closeSubpath()
-        return path
+        // Drawn leaning right, shown leaning left: the pan's handle is on the right and must stay in reach.
+        return path.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0))
     }
 }

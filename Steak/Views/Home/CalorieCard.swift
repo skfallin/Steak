@@ -80,13 +80,47 @@ struct CalorieCard: View {
             .offset(y: -Metrics.headroom)
             .allowsHitTesting(false)
             .overlay(alignment: .top) {
+                let size = CGSize(width: Metrics.unit * 4.6, height: Metrics.unit * 3)
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
                 Color.clear
-                    .frame(width: Metrics.unit * 2.9, height: Metrics.unit * 2.2)
-                    .contentShape(.ellipse)
-                    .onTapGesture { scene.hop() }
+                    .frame(width: size.width, height: size.height)
+                    .overlay(alignment: .topLeading) { burn(around: center) }
+                    .contentShape(PanReach())
+                    .onTapGesture { scene.tap(at: CGPoint(x: $0.x - center.x, y: $0.y - center.y)) }
                     .gesture(PanTurnGesture(scene: scene))
-                    .offset(y: Metrics.centerTop - Metrics.unit * 1.1)
+                    .gesture(PanHoldGesture(scene: scene, center: center))
+                    .offset(y: Metrics.centerTop - center.y)
             }
+            .sensoryFeedback(trigger: scene.feel) { _, feel in
+                switch feel?.kind {
+                case .grab: .impact(weight: .light)
+                case .launch: .impact(weight: .medium)
+                case .landing: .impact(weight: .heavy)
+                case .burn: .error
+                case nil: nil
+                }
+            }
+    }
+
+    /// Pops just above the finger, which would hide it.
+    private func burn(around center: CGPoint) -> some View {
+        ZStack {
+            if let burn = scene.burn {
+                SizzleMark()
+                    .id(burn.id)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .scale(scale: 0.6, anchor: .bottom).combined(with: .opacity),
+                        removal: .offset(y: -10).combined(with: .opacity).animation(.easeOut(duration: 0.2))
+                    ))
+                    .position(x: center.x + burn.point.x, y: center.y + burn.point.y - 34)
+            }
+        }
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.25, bounce: 0.4), value: scene.burn)
+        .allowsHitTesting(false)
+        .task(id: scene.burn) {
+            guard scene.burn != nil, (try? await Task.sleep(for: .seconds(0.9))) != nil else { return }
+            scene.clearBurn()
+        }
     }
 
     @ViewBuilder private var addedLabel: some View {
@@ -113,7 +147,7 @@ struct CalorieCard: View {
     private var bubble: some View {
         ZStack {
             if let line = scene.line {
-                SteakBubble(text: line, isBurst: Doneness(progress: progress) == .burnt)
+                SteakBubble(text: line, isBurst: scene.isShouting)
                     .id(line)
                     .transition(reduceMotion ? .opacity : .asymmetric(
                         insertion: .scale(scale: 0.7, anchor: SteakBubble.tip).combined(with: .opacity),
@@ -122,7 +156,7 @@ struct CalorieCard: View {
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.35), value: scene.line)
-        .alignmentGuide(HorizontalAlignment.center) { $0.width * SteakBubble.tip.x - 44 }
+        .alignmentGuide(HorizontalAlignment.center) { $0.width * SteakBubble.tip.x + 44 }
         .alignmentGuide(.top) { $0.height - 38 }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .allowsHitTesting(false)
@@ -189,6 +223,18 @@ struct CalorieCard: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+    }
+}
+
+/// The pan and its handle, with room for a finger.
+private struct PanReach: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = SteakPanScene.Metrics.unit
+        let line = PanTouch.handleLine(yaw: 0, pitch: 0.86)
+        func at(_ point: SIMD2<Float>) -> CGPoint { CGPoint(x: rect.midX + CGFloat(point.x) * unit, y: rect.midY - CGFloat(point.y) * unit) }
+        let pan = Path(ellipseIn: CGRect(x: rect.midX - unit * 1.55, y: rect.midY - unit * 1.2, width: unit * 3.1, height: unit * 2.4))
+        let handle = Path { $0.addLines([at(line.from), at(line.to)]) }
+        return pan.union(handle.strokedPath(StrokeStyle(lineWidth: 48, lineCap: .round)))
     }
 }
 

@@ -12,6 +12,7 @@ private struct PanUniforms {
     var camera = SIMD4<Float>.zero
     var canvas = SIMD4<Float>.zero
     var counts = SIMD4<Int32>.zero
+    var touch = SIMD4<Float>.zero
 }
 
 private struct Spring {
@@ -68,6 +69,17 @@ final class SteakPanScene: NSObject {
     private(set) var adding: Double?
     /// What the steak is saying, while its bubble is on screen.
     private(set) var line: String?
+    private(set) var isShouting = false
+    /// Where a finger just touched the hot metal, from the pan's center.
+    private(set) var burn: Burn?
+    /// The latest thing a finger should feel.
+    private(set) var feel: Feel?
+
+    struct Burn: Equatable { let id: Int, point: CGPoint }
+    struct Feel: Equatable {
+        enum Kind { case grab, launch, landing, burn }
+        let id: Int, kind: Kind
+    }
 
     @ObservationIgnored weak var view: MTKView? { didSet { wake() } }
     @ObservationIgnored var isVisible = false { didSet { if isVisible != oldValue { visibilityChanged() } } }
@@ -82,6 +94,8 @@ final class SteakPanScene: NSObject {
         let height: Float
         let halfTurns: Int
         let startAngle: Float
+        /// Thrown by hand from here: it only plays, no calories are served.
+        var origin: SIMD3<Float>?
     }
     private struct Drop { var position: SIMD2<Float>, velocity: SIMD2<Float>, radius: Float, age: Float = 0 }
 
@@ -104,6 +118,18 @@ final class SteakPanScene: NSObject {
     @ObservationIgnored private var isDragging = false
     /// Where the pan was when grabbed, maybe still swinging back: the drag continues from there.
     @ObservationIgnored private var grabbed = SIMD2<Float>.zero
+
+    /// The pan's offset while a finger holds the handle, in units, and the way back.
+    @ObservationIgnored private var handX = Spring(0, 260, 17)
+    @ObservationIgnored private var handY = Spring(0, 260, 17)
+    /// The steak slides behind the pan.
+    @ObservationIgnored private var slosh = Spring(0, 120, 8)
+    /// Finger on the handle, in points with y up, and where the pan was when grabbed.
+    @ObservationIgnored private var finger: SIMD2<Float>?
+    @ObservationIgnored private var held = SIMD2<Float>.zero
+    @ObservationIgnored private var flick = PanFlick()
+    /// Red-hot spot under the finger: x, y and heat, which cools down.
+    @ObservationIgnored private var hotSpot = SIMD3<Float>.zero
 
     @ObservationIgnored private var act: PanAct?
     @ObservationIgnored private var actTime: Float = 0
@@ -140,9 +166,26 @@ final class SteakPanScene: NSObject {
         wake()
     }
 
-    func hop() {
+    /// `point` is in points from the pan's center, y down.
+    func touch(at point: CGPoint) -> PanTouch? {
+        let camera = camera
+        return PanTouch(at: SIMD2(Float(point.x), -Float(point.y)) / Float(Metrics.unit), yaw: camera.x, pitch: camera.y)
+    }
+
+    func tap(at point: CGPoint) {
         guard flight == nil, windup <= 0, delay <= 0 else { return }
-        speak()
+        switch touch(at: point) {
+        case .steak:
+            speak()
+            hop()
+        case .metal:
+            scald(at: point)
+        case .handle, nil:
+            break
+        }
+    }
+
+    private func hop() {
         guard !reduceMotion else { return }
         cancelAct()
         flight = Flight(duration: 0.34, height: 0.3, halfTurns: 0, startAngle: angle)
@@ -152,6 +195,83 @@ final class SteakPanScene: NSObject {
         splash(3, power: 0.5)
         wake()
     }
+
+    /// The metal burns: it glows and spits under the finger, and the pan jerks away from it.
+    private func scald(at point: CGPoint) {
+        burn = Burn(id: (burn?.id ?? 0) + 1, point: point)
+        send(.burn)
+        speak(PanTouch.burnLines, shouting: true)
+        hotSpot = SIMD3(Float(point.x), -Float(point.y), 0) / Float(Metrics.unit)
+        hotSpot.z = 1
+        if !reduceMotion {
+            hop()
+            handX.velocity = point.x > 0 ? -2.6 : 2.6
+            fire.velocity = 5
+            splash(7, power: 0.8, from: SIMD2(Float(point.x), -Float(point.y)))
+        }
+        wake()
+    }
+
+    func clearBurn() { burn = nil }
+
+    // MARK: Handle
+
+    /// Translation in points, y down, from where the finger landed.
+    func hold(_ translation: CGSize) {
+        let finger = SIMD2(Float(translation.width), -Float(translation.height))
+        if self.finger == nil {
+            cancelAct()
+            hush()
+            held = SIMD2(handX.x, handY.x)
+            flick = PanFlick()
+            send(.grab)
+        }
+        self.finger = finger
+        let before = handX.x
+        let offset = PanTouch.follow(finger) / Float(Metrics.unit)
+        handX.jump(to: held.x + offset.x)
+        handY.jump(to: held.y + offset.y / cos(Self.pitch))
+        if !reduceMotion { slosh.velocity -= (handX.x - before) * 9 }
+        trackFlick()
+        wake()
+    }
+
+    func letGo() {
+        guard finger != nil else { return }
+        if let speed = flick.release() { flip(speed: speed) }
+        finger = nil
+        handX.target = 0
+        handY.target = 0
+        if reduceMotion {
+            handX.jump(to: 0)
+            handY.jump(to: 0)
+        } else {
+            handY.velocity = min(max(flick.speed / Float(Metrics.unit), -8), 8)
+        }
+        wake()
+    }
+
+    private func trackFlick() {
+        guard let finger, let speed = flick.move(to: finger.y, at: CACurrentMediaTime()) else { return }
+        flip(speed: speed)
+    }
+
+    /// The harder the flick, the higher the steak. It lands on its other side.
+    private func flip(speed: Float) {
+        guard flight == nil, windup <= 0, delay <= 0 else { return }
+        guard !reduceMotion else { return speak(PanTouch.flipLines) }
+        hush()
+        let isBig = speed > PanFlick.bigSpeed
+        let force = min((speed - PanFlick.minimumSpeed) / (PanFlick.bigSpeed - PanFlick.minimumSpeed), 1)
+        let height = 0.85 + 0.9 * force
+        flight = Flight(duration: isBig ? 0.98 : 0.6 * height.squareRoot(), height: height, halfTurns: isBig ? 3 : 1, startAngle: angle, origin: panPosition)
+        bend.velocity = -5
+        fire.velocity = 4
+        splash(6, power: 0.7)
+        send(.launch)
+    }
+
+    private func send(_ kind: Feel.Kind) { feel = Feel(id: (feel?.id ?? 0) + 1, kind: kind) }
 
     func drag(_ translation: CGSize) {
         if !isDragging { grabbed = SIMD2(yaw.x, pitch.x) }
@@ -202,8 +322,10 @@ final class SteakPanScene: NSObject {
 
     func hush() { line = nil }
 
-    private func speak() {
-        line = Doneness(progress: progress).lines.filter { $0 != Self.lastLine }.randomElement()
+    private func speak(_ lines: [String]? = nil, shouting: Bool = false) {
+        let doneness = Doneness(progress: progress)
+        isShouting = shouting || doneness == .burnt
+        line = (lines ?? doneness.lines).filter { $0 != Self.lastLine }.randomElement()
         Self.lastLine = line
     }
 
@@ -283,6 +405,11 @@ final class SteakPanScene: NSObject {
         panTilt.velocity = -1.6
         fire.velocity = 7
         splash(flight.halfTurns > 1 ? 18 : 12, power: 1)
+        guard flight.origin == nil else {
+            send(.landing)
+            speak(flight.halfTurns > 1 ? PanTouch.bigFlipLines : PanTouch.flipLines)
+            return startTossIfNeeded()
+        }
         serve(tossing)
         if wanted > served {
             windUp()
@@ -328,12 +455,13 @@ final class SteakPanScene: NSObject {
         }
     }
 
-    private func splash(_ count: Int, power: Float) {
+    /// From all around the steak, or from one point.
+    private func splash(_ count: Int, power: Float, from origin: SIMD2<Float>? = nil) {
         let scale = Float(Metrics.unit) / 84
         for _ in 0..<count where drops.count < SteakPanRenderer.maxDrops {
             let a = Float.random(in: 0...(2 * .pi))
             drops.append(Drop(
-                position: SIMD2(cos(a) * .random(in: 50...86), -sin(a) * .random(in: 24...50)) * scale,
+                position: origin ?? SIMD2(cos(a) * .random(in: 50...86), -sin(a) * .random(in: 24...50)) * scale,
                 velocity: SIMD2(cos(a) * .random(in: 30...130), .random(in: 130...330)) * power,
                 radius: .random(in: 2...4.6)
             ))
@@ -345,6 +473,8 @@ final class SteakPanScene: NSObject {
         time += dt * min(1, liveliness / 2)
 
         stepAct(dt)
+        trackFlick() // a hand that stops sends no events
+        hotSpot.z = max(0, hotSpot.z - dt / 1.1)
         if delay > 0 {
             delay -= dt
             if delay <= 0 { windUp() }
@@ -363,6 +493,7 @@ final class SteakPanScene: NSObject {
         bend.target = flight.map { 0.10 * ($0.elapsed - 0.35) * (1.2 - Float(min(progress, 1))) } ?? 0
 
         panLift.step(dt); panTilt.step(dt); bend.step(dt); squash.step(dt); yaw.step(dt); pitch.step(dt)
+        handX.step(dt); handY.step(dt); slosh.step(dt)
         fire.step(dt); steam.step(dt); topCooking.step(dt); bottomCooking.step(dt)
         squash.x = min(max(squash.x, 0.62), 1.3)
         bend.x = min(max(bend.x, -0.32), 0.32)
@@ -376,11 +507,24 @@ final class SteakPanScene: NSObject {
     }
 
     private var isMoving: Bool {
-        act != nil || greeting > 0 || flight != nil || windup > 0 || delay > 0 || isDragging || !drops.isEmpty
-            || ![panLift, panTilt, bend, squash, yaw, pitch, fire, steam, topCooking, bottomCooking].allSatisfy(\.isSettled)
+        act != nil || greeting > 0 || flight != nil || windup > 0 || delay > 0 || isDragging || finger != nil || hotSpot.z > 0 || !drops.isEmpty
+            || ![handX, handY, slosh, panLift, panTilt, bend, squash, yaw, pitch, fire, steam, topCooking, bottomCooking].allSatisfy(\.isSettled)
     }
 
     // MARK: Drawing
+
+    private static let pitch: Float = 0.86
+
+    /// Yaw and pitch.
+    private var camera: SIMD2<Float> {
+        SIMD2(sin(time * 0.55) * 0.07 + yaw.x + pose.yaw * actWeight, Self.pitch + pitch.x)
+    }
+
+    // A raised handle lifts the pan and tilts it: together they keep the handle under the finger.
+    private var panPosition: SIMD3<Float> {
+        SIMD3(-panLift.x * 0.2 + pose.panSlide * actWeight + handX.x, panLift.x + handY.x * 0.6, 0)
+    }
+    private var tilt: Float { panTilt.x + pose.panTilt * actWeight + handY.x * 0.4 / 1.9 }
 
     fileprivate func uniforms(size: CGSize, scale: CGFloat) -> (PanUniforms, [SIMD4<Float>]) {
         var height: Float = 0, roll: Float = 0, drift: Float = 0
@@ -392,13 +536,22 @@ final class SteakPanScene: NSObject {
         }
         let pose = pose, squash = min(max(squash.x + pose.squash * actWeight, 0.62), 1.3)
         let lift = pose.steakLift * actWeight
-        let pan = SIMD3(-panLift.x * 0.2 + pose.panSlide * actWeight, panLift.x, 0)
-        let panRotation = simd_float3x3(simd_quatf(angle: panTilt.x + pose.panTilt * actWeight, axis: simd_normalize(SIMD3(0.5, 0, 0.866))))
-        let rest = panRotation * SIMD3(-0.04 + pose.steakSlide * actWeight, 0.235 * squash + sin(lift) * 0.8, 0.02)
+        let pan = panPosition, tiltAxis = simd_normalize(SIMD3<Float>(0.5, 0, 0.866))
+        let panRotation = simd_float3x3(simd_quatf(angle: tilt, axis: tiltAxis))
+        let slide = min(max(pose.steakSlide * actWeight + slosh.x, -0.1), 0.1)
+        let rest = panRotation * SIMD3(-0.04 + slide, 0.235 * squash + sin(lift) * 0.8, 0.02)
         var steakRotation = simd_float3x3(
             simd_quatf(angle: lift, axis: SIMD3(0, 0, 1)) * simd_quatf(angle: 0.28 + pose.steakSpin * actWeight, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1)) * simd_quatf(angle: angle, axis: SIMD3(1, 0, 0))
         )
-        if flight == nil { steakRotation = panRotation * steakRotation }
+        var base = pan
+        var contact: Float = 1 // how much the steak leans with the pan
+        if let flight {
+            let t = min(flight.elapsed, 1)
+            contact = max(1 - t * 5, t * 5 - 4, 0)
+            // In the air it does not follow the hand, but it lands where the pan is.
+            if let origin = flight.origin { base = simd_mix(origin, pan, SIMD3(repeating: t * t * (3 - 2 * t))) }
+        }
+        steakRotation = simd_float3x3(simd_quatf(angle: tilt * contact, axis: tiltAxis)) * steakRotation
 
         let flame = min(max(fire.x, 0), 1)
         let center = SIMD2(
@@ -408,11 +561,12 @@ final class SteakPanScene: NSObject {
         var u = PanUniforms()
         u.steakRotation = steakRotation
         u.panRotation = panRotation
-        u.steakPosition = SIMD4(pan + rest + SIMD3(drift, height, 0), 0)
+        u.steakPosition = SIMD4(base + rest + SIMD3(drift, height, 0), 0)
         u.panPosition = SIMD4(pan, 0)
         u.meat = SIMD4(topCooking.x, bottomCooking.x, cos(angle) > 0 ? bend.x : -bend.x, squash)
         u.effects = SIMD4(flame, min(max(steam.x + flame * 0.25, 0), 1), Float(min(max((progress - 1) * 9, 0), 1)), time)
-        u.camera = SIMD4(sin(time * 0.55) * 0.07 + yaw.x + pose.yaw * actWeight, 0.86 + pitch.x, center.x, center.y)
+        u.camera = SIMD4(camera.x, camera.y, center.x, center.y)
+        u.touch = SIMD4(hotSpot, 0)
         u.canvas = SIMD4(Float(size.width), Float(size.height), Float(scale), Float(Metrics.unit))
         let circles = drops.map { drop in
             let position = center + drop.position
@@ -512,6 +666,52 @@ struct SteakPanCanvas: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: ()) { view.isPaused = true }
+}
+
+/// Takes the handle as soon as a finger lands on it, so the list does not scroll while the pan is held.
+struct PanHoldGesture: UIGestureRecognizerRepresentable {
+    let scene: SteakPanScene
+    /// The pan's center in the gesture's view.
+    let center: CGPoint
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator { [scene, center] point in
+            let local = converter.convert(globalPoint: point)
+            return scene.touch(at: CGPoint(x: local.x - center.x, y: local.y - center.y)) == .handle
+        }
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let point = recognizer.location(in: nil)
+        switch recognizer.state {
+        case .began:
+            context.coordinator.start = point
+            scene.hold(.zero)
+        case .changed:
+            let start = context.coordinator.start
+            scene.hold(CGSize(width: point.x - start.x, height: point.y - start.y))
+        default:
+            scene.letGo()
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start = CGPoint.zero
+        private let isOnHandle: (CGPoint) -> Bool
+
+        init(isOnHandle: @escaping (CGPoint) -> Bool) { self.isOnHandle = isOnHandle }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            isOnHandle(touch.location(in: nil))
+        }
+    }
 }
 
 /// Turns the pan with a horizontal drag and leaves vertical ones to the list.

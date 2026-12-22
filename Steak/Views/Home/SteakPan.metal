@@ -14,6 +14,7 @@ struct PanUniforms {
     float4 camera;  // yaw, pitch, pan center x and y in points from the bottom left
     float4 canvas;  // width and height in points, pixels per point, points per unit
     int4 counts;    // samples per pixel, oil drops
+    float4 touch;   // red-hot spot: x, y in units from the pan center, heat
 };
 
 constant float3 cream = float3(1, .96, .90);
@@ -238,6 +239,8 @@ static float4 scene(float2 px, constant PanUniforms &u) {
         float3 k = base * mix(float3(.55, .42, .48), float3(1.75, 1.55, 1.5), df * mix(.25, 1.0, shadow)) * occlusion;
         k += float3(1, .86, .8) * smoothstep(.2, .9, pow(max(dot(n, halfway), 0.0), 30.0)) * gloss * .42 * shadow;
         k += float3(1, .5, .4) * pow(1 - max(dot(n, -rd), 0.0), 3.0) * .13;
+        float hot = u.touch.z * exp(-dot(s - u.touch.xy, s - u.touch.xy) * 9);
+        k = mix(k, mix(float3(.95, .12, .03), float3(1, .78, .30), hot * hot), saturate(hot * 1.5));
         c = float4(k, 1);
     }
 
