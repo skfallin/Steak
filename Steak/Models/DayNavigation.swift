@@ -7,6 +7,11 @@ enum DayNavigation {
         return start..<(calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400))
     }
 
+    /// The days of the entries, as starts of day in the current time zone, like `range(of:)` reads them.
+    static func loggedDays(_ days: [Date], calendar: Calendar = .current) -> Set<Date> {
+        Set(days.map(calendar.startOfDay))
+    }
+
     /// "Oggi, 13 dicembre" · "Ieri" · "Sabato 12 dicembre" (year appended when it differs from `now`'s).
     static func subtitle(for day: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         func style() -> Date.FormatStyle {

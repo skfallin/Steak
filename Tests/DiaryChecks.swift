@@ -16,6 +16,7 @@ struct DiaryChecks {
         precondition(DayNavigation.subtitle(for: date(2025, 12, 13), now: now, calendar: cal) == "Sabato 13 dicembre 2025")
         let r = DayNavigation.range(of: date(2026, 3, 29, 15, 0), calendar: cal) // giorno del cambio d'ora
         precondition(r.lowerBound == date(2026, 3, 29) && r.upperBound == date(2026, 3, 30))
+        precondition(DayNavigation.loggedDays([date(2026, 12, 10), date(2026, 12, 10, 21), date(2026, 3, 29, 15)], calendar: cal) == [date(2026, 12, 10), date(2026, 3, 29)])
         let afterMidnight = date(2026, 12, 14, 0, 30)
         precondition(DayNavigation.dayAfterBecomingActive(selected: date(2026, 12, 13), lastActive: date(2026, 12, 13, 23, 0), now: afterMidnight, calendar: cal) == date(2026, 12, 14))
         precondition(DayNavigation.dayAfterBecomingActive(selected: date(2026, 12, 10), lastActive: date(2026, 12, 13, 23, 0), now: afterMidnight, calendar: cal) == date(2026, 12, 10))
