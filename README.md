@@ -36,6 +36,7 @@
     <li>
       <a href="#about-the-project">About The Project</a>
       <ul>
+        <li><a href="#the-pan">The Pan</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#built-with">Built With</a></li>
         <li><a href="#architecture">Architecture</a></li>
@@ -76,10 +77,42 @@
 Steak is an iPhone food journal for logging meals from dish photos, product barcodes, Open Food Facts searches, or manual entries. Its source is available under a noncommercial license; it is not OSI-approved open source software.
 
 <p align="center">
-  <img src="Documentation/Screenshots/home-light.png" alt="Home in light mode: steak in a pan with the remaining calories, and macro progress" width="240">
-  <img src="Documentation/Screenshots/home-dark.png" alt="Home in dark mode" width="240">
-  <img src="Documentation/Screenshots/profile-goal.png" alt="Profile with a typed custom daily calorie goal" width="240">
+  <img src="Documentation/Screenshots/home-light.png" alt="Home in light mode: a steak sizzling in a pan above the 993 calories left, with macro progress below" width="240">
+  <img src="Documentation/Screenshots/home-dark.png" alt="Home in dark mode: the steak is well done and says Tadààà!" width="240">
+  <img src="Documentation/Screenshots/calendar.png" alt="Calendar open over Home, with a dot under each day that has food logged" width="240">
 </p>
+
+### The Pan
+
+Home opens on a steak in a pan, and the steak cooks as you eat. It starts the day raw, is well done as you close in on your goal, and chars if you go past it.
+
+<p align="center">
+  <img src="Documentation/Screenshots/doneness.png" alt="The same card at five moments of the day: raw, rare, medium, well done and burnt" width="100%">
+</p>
+
+| Doneness | Share of the goal eaten | What you might hear |
+| --- | --- | --- |
+| `Cruda` (raw) | up to 8% | *Muuu?* |
+| `Al sangue` (rare) | up to 40% | *Sfriiigolo!* |
+| `Media` (medium) | up to 70% | *Rosa al cuore!* (pink at heart) |
+| `Ben cotta` (well done) | up to 100% | *Un piatto, prego!* (a plate, please) |
+| `Bruciata` (burnt) | over | *Ehm… fumo io?* (is that me smoking?) |
+
+The steak only ever jokes about itself, never about the person eating.
+
+<p align="center">
+  <img src="Documentation/Screenshots/pan-toss.webp" alt="Two tosses: a flick turns the steak over once, a harder one sends it around one and a half times and it says Mi gira la testa!" width="300">
+  <img src="Documentation/Screenshots/pan-burn.webp" alt="Touching the metal: TSSS!, oil jumps, and the steak says Usa il manico!" width="300">
+</p>
+
+- **Grab the handle.** The pan follows your finger with some weight to it. Flick up and the steak leaves the pan when your hand slows down, as it does on a real stove, then lands on its other side. Flick harder and it goes around one and a half times: *Mi gira la testa!* (my head is spinning). Lift slowly and it stays put.
+- **Touch the metal and it burns.** *TSSS!* The oil jumps and the steak has advice: *Usa il manico!* (use the handle).
+- **Log some food** and the steak gets tossed for you. The number changes when it lands.
+- **Leave it alone** and it finds something to do: it slides, sizzles, or lifts an edge to check underneath. There are eight of these, dealt like a shuffled deck, so you see them all before the deck starts over. After about twelve seconds the pan settles.
+
+Tossing never changes your calories. The number and the progress bar always sit below the pan, and VoiceOver reads the calories and the doneness. With Reduce Motion on, nothing flies: the steak goes straight to its new doneness.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ### Features
 
@@ -88,6 +121,8 @@ Steak is an iPhone food journal for logging meals from dish photos, product barc
 - **Open Food Facts lookup:** Explicit, submit-to-search lookup with a local request guard that respects documented search rate guidance.
 - **Meal logging and tracking:** Manual food logging, serving-size suggestions, meal grouping, calorie progress, and macro summaries.
 - **Day and meal export (Image or PDF):** Export the full day or a single meal in two detail levels — **Simple** (`Semplice`: one row per dish with portion, kcal, and macros) or **Detailed** (`Dettagliata`: adds each photo dish's ingredients with grams, kcal, and macros) — as a **PNG image** (`ImageRenderer`) or a **paginated A4 PDF** (`SharePDF`), with a live preview before opening the system share sheet. Photo dishes still awaiting an estimate (queued, analyzing, needing detail, or failed) are omitted from the export with a note.
+- **Calendar with logged days:** Jump to any past day from the Home header. A dot marks each day that has food in it.
+- **Haptics:** A touch that does something answers with a tap, from tossing the steak to saving a meal. Typing, scrolling, and cancelling stay silent.
 - **Custom calorie goal:** Directly typed in Profile as an integer in the `1000–6000` kcal range, overriding the calculated target.
 - **Local profile and preferences:** SwiftData-backed profile with metric and imperial unit display options and Light, Dark, or System appearance.
 
@@ -112,7 +147,7 @@ Steak/
 ├── Photo/            Background URLSession analysis engine, local notifications, and dish photo storage
 ├── Services/         Calorie calculations, Open Food Facts client, AI provider settings, Keychain store, request/response handling, and analysis state machine
 ├── Shared/           Theme, typography registration, appearance, unit display, and common helpers
-├── Views/            Onboarding, Home (including ShareCard and ShareExportSheet), Add/scanner, Photo (context, review, settings), and Profile flows
+├── Views/            Onboarding, Home (including the pan, drawn by the Metal shader SteakPan.metal, DiaryCalendar, ShareCard, and ShareExportSheet), Add/scanner, Photo (context, review, settings), and Profile flows
 ├── Resources/Fonts/  Bundled Space Grotesk variable font (SpaceGrotesk.ttf) and OFL.txt
 └── Assets.xcassets/  App icon and bundled illustrations
 Config/               Info.plist (ATS local networking), Steak.xcconfig, Local.xcconfig.example, and Steak.entitlements
@@ -126,6 +161,7 @@ scripts/              check.sh, migration-check.sh, and fake-vision-server.py
 
 - **Space Grotesk** (variable font, SIL Open Font License 1.1) is bundled in `Steak/Resources/Fonts/SpaceGrotesk.ttf` alongside `Steak/Resources/Fonts/OFL.txt` and registered at runtime via `CTFontManagerRegisterFontsForURL` (`AppFonts.register()`). It is used for UI copy, labels, forms, meal titles, and navigation titles.
 - **SF Pro Rounded** (`Font.steakNumber`) is used for the `steak.` logo and kcal values.
+- **Chalkboard SE** (bundled with iOS) is what the steak speaks in.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -230,6 +266,9 @@ This requires a signing team whose provisioning profile includes the Time Sensit
 ## Usage
 
 1. **Profile and calorie target:** Complete onboarding to compute a daily calorie target from your profile, or enable **Obiettivo personalizzato** in Profile to type a custom integer goal between `1000` and `6000` kcal. Metric/imperial units and Light/Dark/System appearance can be changed in Profile at any time.
+
+   <img src="Documentation/Screenshots/profile-goal.png" alt="Profile with a typed custom daily calorie goal" width="240">
+
 2. **Logging food:** Open the Add tab (`Aggiungi`) to scan a product barcode (`EAN-13`, `EAN-8`, `UPC-E`), run an explicit Open Food Facts search, or log an entry manually with serving-size adjustments.
 3. **Logging a dish by photo (`Foto al piatto`):** Configure an AI provider in **Profilo → Analisi foto** (see below). From the Add tab, take a photo or pick one or more photos from the library, optionally add context notes or preparation chips, choose the meal, and tap **Analizza**. Analysis runs in the background and notifies you when ready. Open the dish from the notification, pending card, or diary to answer any clarifying questions, inspect per-ingredient macros, edit grams directly, request an AI correction, or confirm the dish.
 4. **Exporting a day or meal:** When at least one entry is logged for the day, tap the share button in the Home header and choose either the full day or an individual meal. In the export sheet, pick **Semplice** (dishes with portion, kcal, and macros) or **Dettagliata** (adds each photo dish's ingredients with macros) and **Immagine** (PNG) or **PDF**. Photo dishes whose estimate is not ready yet are omitted with a note in the preview and export header.
