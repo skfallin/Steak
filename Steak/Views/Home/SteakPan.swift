@@ -66,6 +66,8 @@ final class SteakPanScene: NSObject {
     private(set) var served: Double = 0
     /// What the current toss adds, while its label is on screen.
     private(set) var adding: Double?
+    /// What the steak is saying, while its bubble is on screen.
+    private(set) var line: String?
 
     @ObservationIgnored weak var view: MTKView? { didSet { wake() } }
     @ObservationIgnored var isVisible = false { didSet { if isVisible != oldValue { visibilityChanged() } } }
@@ -103,6 +105,17 @@ final class SteakPanScene: NSObject {
     /// Where the pan was when grabbed, maybe still swinging back: the drag continues from there.
     @ObservationIgnored private var grabbed = SIMD2<Float>.zero
 
+    @ObservationIgnored private var act: PanAct?
+    @ObservationIgnored private var actTime: Float = 0
+    /// Falls to zero when something interrupts the act, so the pan eases out of it.
+    @ObservationIgnored private var actWeight: Float = 0
+    @ObservationIgnored private var isActCancelled = false
+    /// Seconds until the pan greets who came back.
+    @ObservationIgnored private var greeting: Float = 0
+    // Shared by every day's pan: browsing days must not repeat the same act or line.
+    private static var acts: [PanAct] = []
+    private static var lastLine: String?
+
     /// Seconds of idle sway left; the clock slows to a halt with it, so the last frame never jumps.
     @ObservationIgnored private var liveliness: Float = 0
     @ObservationIgnored private var time: Float = 0
@@ -128,7 +141,10 @@ final class SteakPanScene: NSObject {
     }
 
     func hop() {
-        guard !reduceMotion, flight == nil, windup <= 0, delay <= 0 else { return }
+        guard flight == nil, windup <= 0, delay <= 0 else { return }
+        speak()
+        guard !reduceMotion else { return }
+        cancelAct()
         flight = Flight(duration: 0.34, height: 0.3, halfTurns: 0, startAngle: angle)
         panLift.velocity = 1.6
         panTilt.velocity = 1.2
@@ -140,6 +156,7 @@ final class SteakPanScene: NSObject {
     func drag(_ translation: CGSize) {
         if !isDragging { grabbed = SIMD2(yaw.x, pitch.x) }
         isDragging = true
+        cancelAct()
         yaw.jump(to: min(max(grabbed.x - Float(translation.width) * 0.008, -1), 1))
         pitch.jump(to: min(max(grabbed.y + Float(translation.height) * 0.005, -0.3), 0.45))
         wake()
@@ -171,19 +188,69 @@ final class SteakPanScene: NSObject {
     private func visibilityChanged() {
         if isVisible {
             startTossIfNeeded()
+            if reduceMotion { speak() } else if delay <= 0, flight == nil, windup <= 0 { greeting = 0.5 }
             wake()
         } else {
             view?.isPaused = true
+            line = nil
+            greeting = 0
+            act = nil
+        }
+    }
+
+    // MARK: Personality
+
+    func hush() { line = nil }
+
+    private func speak() {
+        line = Doneness(progress: progress).lines.filter { $0 != Self.lastLine }.randomElement()
+        Self.lastLine = line
+    }
+
+    /// Nothing new to cook: a small act, each one once before any comes back.
+    private func greet() {
+        speak()
+        if Self.acts.isEmpty { Self.acts = PanAct.allCases.shuffled() }
+        act = Self.acts.removeLast()
+        actTime = 0
+        actWeight = 1
+        isActCancelled = false
+    }
+
+    private func cancelAct() {
+        greeting = 0
+        isActCancelled = true
+    }
+
+    private var pose: PanAct.Pose { act?.pose(at: actTime) ?? PanAct.Pose() }
+
+    private func stepAct(_ dt: Float) {
+        if greeting > 0 {
+            greeting -= dt
+            if greeting <= 0 { greet() }
+        }
+        guard let act else { return }
+        let before = actTime
+        actTime += dt / act.duration
+        if isActCancelled { actWeight -= dt / 0.18 }
+        if act == .sizzle, !isActCancelled, Int(before * 5) != Int(actTime * 5) { splash(2, power: 0.6) }
+        fire.target = act == .flare && !isActCancelled && actTime < 0.65 ? 0.9 : 0
+        if actTime >= 1 || actWeight <= 0 {
+            self.act = nil
+            fire.target = 0
+            if act == .peek, !isActCancelled { squash.velocity = -1.2 }
         }
     }
 
     /// Food is usually added from another tab: the toss waits until the card is back on screen.
     private func startTossIfNeeded() {
         guard isVisible, wanted > served, flight == nil, windup <= 0, delay <= 0 else { return }
+        cancelAct()
         delay = 0.35 // lets a closing sheet or a tab switch get out of the way
     }
 
     private func windUp() {
+        line = nil
         tossing = wanted
         adding = wanted - served
         windup = 0.17
@@ -217,7 +284,12 @@ final class SteakPanScene: NSObject {
         fire.velocity = 7
         splash(flight.halfTurns > 1 ? 18 : 12, power: 1)
         serve(tossing)
-        if wanted > served { windUp() } else { adding = nil }
+        if wanted > served {
+            windUp()
+        } else {
+            adding = nil
+            speak()
+        }
     }
 
     private func serve(_ value: Double) {
@@ -238,6 +310,7 @@ final class SteakPanScene: NSObject {
         panTilt.target = 0
         angle = (angle / .pi).rounded() * .pi
         serve(wanted)
+        if isVisible { speak() } // the old line may be about another cooking
         if reduceMotion || !isVisible {
             topCooking.jump(to: topCooking.target)
             bottomCooking.jump(to: bottomCooking.target)
@@ -249,6 +322,8 @@ final class SteakPanScene: NSObject {
             bend.jump(to: 0)
             squash.jump(to: 1)
             fire.jump(to: 0)
+            act = nil
+            greeting = 0
             drops = []
         }
     }
@@ -269,6 +344,7 @@ final class SteakPanScene: NSObject {
         liveliness = max(0, liveliness - dt)
         time += dt * min(1, liveliness / 2)
 
+        stepAct(dt)
         if delay > 0 {
             delay -= dt
             if delay <= 0 { windUp() }
@@ -300,7 +376,7 @@ final class SteakPanScene: NSObject {
     }
 
     private var isMoving: Bool {
-        flight != nil || windup > 0 || delay > 0 || isDragging || !drops.isEmpty
+        act != nil || greeting > 0 || flight != nil || windup > 0 || delay > 0 || isDragging || !drops.isEmpty
             || ![panLift, panTilt, bend, squash, yaw, pitch, fire, steam, topCooking, bottomCooking].allSatisfy(\.isSettled)
     }
 
@@ -314,11 +390,13 @@ final class SteakPanScene: NSObject {
             roll = sin(t * .pi) * (flight.halfTurns > 0 ? 0.22 : 0.066)
             drift = 0.05 * sin(t * .pi)
         }
-        let pan = SIMD3(-panLift.x * 0.2, panLift.x, 0)
-        let panRotation = simd_float3x3(simd_quatf(angle: panTilt.x, axis: simd_normalize(SIMD3(0.5, 0, 0.866))))
-        let rest = panRotation * SIMD3(-0.04, 0.235 * squash.x, 0.02)
+        let pose = pose, squash = min(max(squash.x + pose.squash * actWeight, 0.62), 1.3)
+        let lift = pose.steakLift * actWeight
+        let pan = SIMD3(-panLift.x * 0.2 + pose.panSlide * actWeight, panLift.x, 0)
+        let panRotation = simd_float3x3(simd_quatf(angle: panTilt.x + pose.panTilt * actWeight, axis: simd_normalize(SIMD3(0.5, 0, 0.866))))
+        let rest = panRotation * SIMD3(-0.04 + pose.steakSlide * actWeight, 0.235 * squash + sin(lift) * 0.8, 0.02)
         var steakRotation = simd_float3x3(
-            simd_quatf(angle: 0.28, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1)) * simd_quatf(angle: angle, axis: SIMD3(1, 0, 0))
+            simd_quatf(angle: lift, axis: SIMD3(0, 0, 1)) * simd_quatf(angle: 0.28 + pose.steakSpin * actWeight, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1)) * simd_quatf(angle: angle, axis: SIMD3(1, 0, 0))
         )
         if flight == nil { steakRotation = panRotation * steakRotation }
 
@@ -332,9 +410,9 @@ final class SteakPanScene: NSObject {
         u.panRotation = panRotation
         u.steakPosition = SIMD4(pan + rest + SIMD3(drift, height, 0), 0)
         u.panPosition = SIMD4(pan, 0)
-        u.meat = SIMD4(topCooking.x, bottomCooking.x, cos(angle) > 0 ? bend.x : -bend.x, squash.x)
+        u.meat = SIMD4(topCooking.x, bottomCooking.x, cos(angle) > 0 ? bend.x : -bend.x, squash)
         u.effects = SIMD4(flame, min(max(steam.x + flame * 0.25, 0), 1), Float(min(max((progress - 1) * 9, 0), 1)), time)
-        u.camera = SIMD4(sin(time * 0.55) * 0.07 + yaw.x, 0.86 + pitch.x, center.x, center.y)
+        u.camera = SIMD4(sin(time * 0.55) * 0.07 + yaw.x + pose.yaw * actWeight, 0.86 + pitch.x, center.x, center.y)
         u.canvas = SIMD4(Float(size.width), Float(size.height), Float(scale), Float(Metrics.unit))
         let circles = drops.map { drop in
             let position = center + drop.position

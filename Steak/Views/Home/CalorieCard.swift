@@ -43,6 +43,7 @@ struct CalorieCard: View {
         .steakPanel(fill: .steakAccent, radius: 28, raised: true)
         .overlay(alignment: .top) { pan }
         .overlay(alignment: .topLeading) { addedLabel }
+        .overlay(alignment: .top) { bubble }
         .padding(.top, 34) // the pan stands out of the card
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Calorie")
@@ -106,6 +107,29 @@ struct CalorieCard: View {
         .padding(Layout.large)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .allowsHitTesting(false)
+    }
+
+    /// The tip of the tail is what gets placed: on the steak, right of its center. The words grow up and to the right.
+    private var bubble: some View {
+        ZStack {
+            if let line = scene.line {
+                SteakBubble(text: line, isBurst: Doneness(progress: progress) == .burnt)
+                    .id(line)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .scale(scale: 0.7, anchor: SteakBubble.tip).combined(with: .opacity),
+                        removal: .scale(scale: 0.92, anchor: SteakBubble.tip).combined(with: .opacity).animation(.easeOut(duration: 0.15))
+                    ))
+            }
+        }
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.35), value: scene.line)
+        .alignmentGuide(HorizontalAlignment.center) { $0.width * SteakBubble.tip.x - 44 }
+        .alignmentGuide(.top) { $0.height - 38 }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .allowsHitTesting(false)
+        .task(id: scene.line) {
+            guard scene.line != nil, (try? await Task.sleep(for: .seconds(6))) != nil else { return }
+            scene.hush()
+        }
     }
 
     // MARK: - Numbers

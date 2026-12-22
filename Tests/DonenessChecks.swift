@@ -20,6 +20,11 @@ struct DonenessChecks {
         for (consumed, goal) in [(Double.nan, 2000.0), (.infinity, 2000), (500, 0), (500, .nan), (-10, 2000)] {
             precondition(Doneness.progress(consumed: consumed, goal: goal) == 0)
         }
+
+        for doneness in [Doneness.raw, .rare, .medium, .wellDone, .burnt] {
+            precondition(Set(doneness.lines).count > 1, "a line must never have to repeat itself")
+            precondition(doneness.lines.allSatisfy { $0.split(separator: "\n").count <= 2 && $0.split(separator: "\n").allSatisfy { $0.count <= 12 } }, "the bubble is small")
+        }
         print("DonenessChecks OK")
     }
 }
