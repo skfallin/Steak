@@ -51,6 +51,14 @@ final class FoodEntry {
     /// Start-of-day bucket the entry belongs to.
     var day: Date
     var createdAt: Date
+    /// nil for entries saved before origins existed.
+    var originRaw: String?
+    @Relationship(deleteRule: .cascade, inverse: \DishAnalysis.entry) var analysis: DishAnalysis?
+
+    var origin: FoodEntryOrigin? {
+        get { originRaw.flatMap(FoodEntryOrigin.init(rawValue:)) }
+        set { originRaw = newValue?.rawValue }
+    }
 
     var mealType: MealType {
         get { MealType(rawValue: mealTypeRaw) ?? .snack }
@@ -68,7 +76,8 @@ final class FoodEntry {
         grams: Double,
         servingLabel: String = "",
         mealType: MealType,
-        day: Date = Calendar.current.startOfDay(for: Date())
+        day: Date = Calendar.current.startOfDay(for: Date()),
+        origin: FoodEntryOrigin? = nil
     ) {
         self.id = UUID()
         self.name = name
@@ -83,6 +92,15 @@ final class FoodEntry {
         self.mealTypeRaw = mealType.rawValue
         self.day = day
         self.createdAt = Date()
+        self.originRaw = origin?.rawValue
+    }
+
+    func applyTotals(_ t: NutritionTotals) {
+        calories = t.kcal
+        protein = t.protein
+        carbs = t.carbs
+        fat = t.fat
+        grams = t.grams
     }
 
     /// Serving label when present, otherwise the logged grams.

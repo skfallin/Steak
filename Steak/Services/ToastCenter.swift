@@ -13,17 +13,20 @@ struct Toast: Identifiable, Equatable {
 }
 
 /// One toast at a time: a new one replaces the current toast and its undo.
+/// `onExpire` runs once when the toast times out, is dismissed or is replaced, never after undo.
 @MainActor @Observable
 final class ToastCenter {
     private(set) var current: Toast?
     private var undoAction: (() -> Void)?
+    private var expireAction: (() -> Void)?
     private var timer: Task<Void, Never>?
 
-    func show(_ message: String, style: ToastStyle = .success, undo: (() -> Void)? = nil, duration: Duration = .seconds(4.5)) {
-        timer?.cancel()
+    func show(_ message: String, style: ToastStyle = .success, undo: (() -> Void)? = nil, duration: Duration = .seconds(4.5), onExpire: (() -> Void)? = nil) {
+        clear()
         let toast = Toast(id: UUID(), message: message, style: style, hasUndo: undo != nil)
         current = toast
         undoAction = undo
+        expireAction = onExpire
         timer = Task { [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
@@ -34,6 +37,7 @@ final class ToastCenter {
     /// Runs the current toast's undo once and closes the toast.
     func undo() {
         let action = undoAction
+        expireAction = nil
         clear()
         action?()
     }
@@ -49,5 +53,8 @@ final class ToastCenter {
         timer = nil
         current = nil
         undoAction = nil
+        let expire = expireAction
+        expireAction = nil
+        expire?()
     }
 }

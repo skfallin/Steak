@@ -11,6 +11,8 @@ struct ProfileView: View {
     @State private var showResetConfirm = false
     @State private var showWipeConfirm = false
     @State private var persistenceError: String?
+    /// "Anthropic · Sonnet 5.6", or nil when the photo analysis is not configured.
+    @State private var photoAnalysisSummary: String?
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -44,6 +46,7 @@ struct ProfileView: View {
             }
         }
         .onAppear(perform: refreshEntryCount)
+        .onAppear { photoAnalysisSummary = AIProviderSettings.currentSummary() }
         // Any save elsewhere (e.g. the undo toast's "Annulla") changes the count.
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in
             refreshEntryCount()
@@ -72,6 +75,7 @@ struct ProfileView: View {
                 profileSection(profile)
                 planSection(profile)
                 unitsSection(profile)
+                photoAnalysisSection
                 dataSection
                 aboutSection
             }
@@ -225,6 +229,22 @@ struct ProfileView: View {
         }
     }
 
+    private var photoAnalysisSection: some View {
+        Section("Analisi foto") {
+            NavigationLink {
+                PhotoAnalysisSettingsView()
+                    .onDisappear { photoAnalysisSummary = AIProviderSettings.currentSummary() }
+            } label: {
+                VStack(alignment: .leading, spacing: Layout.xSmall) {
+                    Text("Provider AI")
+                    Text(photoAnalysisSummary ?? "Configura un provider AI in Impostazioni per analizzare le foto dei piatti.")
+                        .font(.steak(.subheadline))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+        }
+    }
+
     private var dataSection: some View {
         Section("Dati") {
             LabeledContent("Alimenti registrati") {
@@ -316,19 +336,21 @@ struct ProfileView: View {
 
     private func wipeEntries() {
         dismissPendingUndo()
-        saveChangesOrRollback {
+        AnalysisEngine.shared.cancelAll()
+        if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
-        }
+        }) { DishPhotoStore.deleteAll() }
     }
 
     private func resetAll() {
         dismissPendingUndo()
-        saveChangesOrRollback {
+        AnalysisEngine.shared.cancelAll()
+        if saveChangesOrRollback({
             for e in try modelContext.fetch(FetchDescriptor<FoodEntry>()) { modelContext.delete(e) }
             for p in profiles {
                 modelContext.delete(p)
             }
-        }
+        }) { DishPhotoStore.deleteAll() }
     }
 
     /// A pending "Annulla" must not bring back an entry the user just wiped.
@@ -336,15 +358,18 @@ struct ProfileView: View {
         if let id = toast.current?.id { toast.dismiss(id: id) }
     }
 
-    private func saveChangesOrRollback(_ changes: () throws -> Void) {
+    /// Returns whether the changes were saved.
+    private func saveChangesOrRollback(_ changes: () throws -> Void) -> Bool {
+        defer { refreshEntryCount() }
         do {
             try changes()
             try modelContext.save()
+            return true
         } catch {
             modelContext.rollback()
             persistenceError = "I dati non sono stati modificati. Riprova."
+            return false
         }
-        refreshEntryCount()
     }
 
     private func refreshEntryCount() {
