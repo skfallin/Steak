@@ -44,6 +44,7 @@ struct CalorieCard: View {
         .steakPanel(fill: .steakAccent, radius: 28, raised: true)
         .overlay(alignment: .top) { pan }
         .overlay(alignment: .topLeading) { addedLabel }
+        .overlay(alignment: .topLeading) { comboLabel }
         .overlay(alignment: .top) { bubble }
         .padding(.top, 34) // the pan stands out of the card
         .accessibilityElement(children: .ignore)
@@ -104,6 +105,7 @@ struct CalorieCard: View {
                 case .grab: .impact(weight: .light)
                 case .launch: .impact(weight: .medium)
                 case .landing: .impact(weight: .heavy)
+                case .title: .success
                 case .burn: .error
                 case nil: nil
                 }
@@ -148,6 +150,31 @@ struct CalorieCard: View {
         .animation(.spring(duration: 0.3, bounce: 0.3), value: scene.adding)
         .padding(Layout.large)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .allowsHitTesting(false)
+    }
+
+    /// "×" and not "+": a plus here is calories. Every toss stamps a new, slightly bigger number.
+    private var comboLabel: some View {
+        ZStack {
+            if let combo = scene.combo {
+                Text("×\(combo)")
+                    .font(.steakNumber(.largeTitle, weight: .black).monospacedDigit())
+                    .foregroundStyle(Color(red: 0.25, green: 0.055, blue: 0.075))
+                    .padding(.horizontal, Layout.medium)
+                    .background(Color(red: 1, green: 0.8, blue: 0.2), in: .capsule)
+                    .overlay { Capsule().strokeBorder(Color(red: 0.25, green: 0.055, blue: 0.075), lineWidth: 2) }
+                    .scaleEffect(1 + 0.01 * CGFloat(min(combo, 15)), anchor: .topLeading)
+                    .rotationEffect(.degrees(combo.isMultiple(of: 2) ? -8 : 5))
+                    .id(combo)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 1.5).combined(with: .opacity),
+                        removal: .opacity.animation(.easeOut(duration: 0.12))
+                    ))
+            }
+        }
+        .animation(.spring(duration: 0.3, bounce: 0.5), value: scene.combo)
+        .padding(Layout.large)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .allowsHitTesting(false)
     }
 

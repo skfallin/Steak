@@ -107,6 +107,7 @@ The steak only ever jokes about itself, never about the person eating.
 
 - **Grab the handle.** The pan follows your finger with some weight to it. Flick up and the steak leaves the pan when your hand slows down, as it does on a real stove, then lands on its other side. Flick harder and it goes around one and a half times: *Mi gira la testa!* (my head is spinning). Lift slowly and it stays put.
 - **Touch the metal and it burns.** *TSSS!* The oil jumps and the steak has advice: *Usa il manico!* (use the handle).
+- **Keep flicking** and the card starts counting: ×3, ×4, ×5. The steak calls out a title along the way (*Rampage!*, *Going insane!*), a kitchen bell rings, and the flames stay up until you stop for two and a half seconds.
 - **Log some food** and the steak gets tossed for you. The number changes when it lands.
 - **Leave it alone** and it finds something to do: it slides, sizzles, or lifts an edge to check underneath. There are eight of these, dealt like a shuffled deck, so you see them all before the deck starts over. After about twelve seconds the pan settles.
 
