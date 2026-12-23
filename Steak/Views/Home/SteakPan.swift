@@ -70,6 +70,8 @@ final class SteakPanScene: NSObject {
     /// What the steak is saying, while its bubble is on screen.
     private(set) var line: String?
     private(set) var isShouting = false
+    /// Hand tosses in a row, once there are enough to count.
+    private(set) var combo: Int?
     /// Where a finger just touched the hot metal, from the pan's center.
     private(set) var burn: Burn?
     /// The latest thing a finger should feel.
@@ -77,7 +79,7 @@ final class SteakPanScene: NSObject {
 
     struct Burn: Equatable { let id: Int, point: CGPoint }
     struct Feel: Equatable {
-        enum Kind { case grab, launch, landing, burn }
+        enum Kind { case grab, launch, landing, title, burn }
         let id: Int, kind: Kind
     }
 
@@ -129,6 +131,7 @@ final class SteakPanScene: NSObject {
     @ObservationIgnored private var finger: SIMD2<Float>?
     @ObservationIgnored private var held = SIMD2<Float>.zero
     @ObservationIgnored private var flick = PanFlick()
+    @ObservationIgnored private var streak = PanStreak() { didSet { if combo != streak.shown { combo = streak.shown } } }
     /// Red-hot spot under the finger: x, y and heat, which cools down.
     @ObservationIgnored private var hotSpot = SIMD3<Float>.zero
 
@@ -225,7 +228,7 @@ final class SteakPanScene: NSObject {
         let finger = SIMD2(Float(translation.width), -Float(translation.height))
         if self.finger == nil {
             cancelAct()
-            hush()
+            if combo == nil { hush() } // a title outlives the next grab
             held = SIMD2(handX.x, handY.x)
             flick = PanFlick()
             send(.grab)
@@ -266,7 +269,7 @@ final class SteakPanScene: NSObject {
     private func flip(speed: Float) {
         guard flight == nil, windup <= 0, delay <= 0 else { return }
         guard !isStill else { return speak(PanTouch.flipLines) }
-        hush()
+        if combo == nil { hush() }
         let isBig = speed > PanFlick.bigSpeed
         let force = min((speed - PanFlick.minimumSpeed) / (PanFlick.bigSpeed - PanFlick.minimumSpeed), 1)
         let height = 0.85 + 0.9 * force
@@ -275,7 +278,7 @@ final class SteakPanScene: NSObject {
         fire.velocity = 4
         splash(6, power: 0.7)
         send(.launch)
-        PanSounds.shared.play(.toss, volume: 0.6 + 0.4 * force)
+        PanSounds.shared.playHandToss(volume: 0.6 + 0.4 * force)
     }
 
     private func send(_ kind: Feel.Kind) { feel = Feel(id: (feel?.id ?? 0) + 1, kind: kind) }
@@ -325,6 +328,7 @@ final class SteakPanScene: NSObject {
             line = nil
             greeting = 0
             act = nil
+            endStreak()
         }
     }
 
@@ -393,6 +397,7 @@ final class SteakPanScene: NSObject {
 
     private func windUp() {
         line = nil
+        endStreak()
         tossing = wanted
         adding = wanted - served
         windup = 0.17
@@ -422,14 +427,13 @@ final class SteakPanScene: NSObject {
         squash.velocity = isToss ? -5.5 : -2
         bend.velocity = isToss ? 6 : 2.5
         panLift.velocity = isToss ? -2.6 : -0.8
-        PanSounds.shared.play(isToss ? .landing : .hop)
+        if flight.origin != nil { PanSounds.shared.playHandLanding() } else { PanSounds.shared.play(isToss ? .landing : .hop) }
         guard isToss else { return startTossIfNeeded() }
         panTilt.velocity = -1.6
         fire.velocity = 7
         splash(flight.halfTurns > 1 ? 18 : 12, power: 1)
         guard flight.origin == nil else {
-            send(.landing)
-            speak(flight.halfTurns > 1 ? PanTouch.bigFlipLines : PanTouch.flipLines)
+            landByHand(isBig: flight.halfTurns > 1)
             return startTossIfNeeded()
         }
         serve(tossing)
@@ -439,6 +443,25 @@ final class SteakPanScene: NSObject {
             adding = nil
             speak()
         }
+    }
+
+    /// Once the card is counting, the steak only speaks to give a title.
+    private func landByHand(isBig: Bool) {
+        streak.land()
+        if streak.isHot { fire.target = 0.7 }
+        guard let title = streak.title else {
+            send(.landing)
+            return combo == nil ? speak(isBig ? PanTouch.bigFlipLines : PanTouch.flipLines) : hush()
+        }
+        send(.title)
+        speak([title], shouting: true)
+        PanSounds.shared.play(.bell)
+        splash(18, power: 1.2)
+    }
+
+    private func endStreak() {
+        streak = PanStreak()
+        fire.target = 0
     }
 
     private func serve(_ value: Double) {
@@ -452,6 +475,7 @@ final class SteakPanScene: NSObject {
     /// Straight to the wanted value, cancelling any toss.
     private func settle() {
         flight = nil
+        endStreak()
         windup = 0
         delay = 0
         adding = nil
@@ -497,6 +521,10 @@ final class SteakPanScene: NSObject {
         stepAct(dt)
         trackFlick() // a hand that stops sends no events
         hotSpot.z = max(0, hotSpot.z - dt / 1.1)
+        if streak.count > 0, flight == nil {
+            streak.wait(dt)
+            if streak.count == 0 { endStreak() }
+        }
         if delay > 0 {
             delay -= dt
             if delay <= 0 { windUp() }

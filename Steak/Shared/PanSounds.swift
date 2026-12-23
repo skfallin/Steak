@@ -4,8 +4,15 @@ import AVFoundation
 /// Players live on one queue, because starting audio can block for longer than a frame of the pan.
 final class PanSounds: @unchecked Sendable {
     enum Effect: String {
-        case grab, toss, landing, hop, burn, putdown, slide, flare
+        case grab, toss, landing, hop, burn, putdown, slide, flare, bell
+        case swish2, swish3, thud1, thud2, thud3
     }
+
+    /// Hand tosses come in bursts: they alternate, so the same recording never plays twice in a row.
+    private static let swishes: [Effect] = [.toss, .swish2, .swish3]
+    private static let thuds: [Effect] = [.thud1, .thud2, .thud3]
+    /// Seconds between two loud, sizzling landings of hand tosses. The others are a short thud.
+    private static let landingInterval: TimeInterval = 30
 
     static let shared = PanSounds()
     static let storageKey = "panSounds"
@@ -18,6 +25,9 @@ final class PanSounds: @unchecked Sendable {
     private var players: [Effect: AVAudioPlayer] = [:]
     private var sizzle: AVAudioPlayer?
     private var sizzleLevel: Float = 0
+    private var lastSwish: Effect?
+    private var lastThud: Effect?
+    private var lastLanding: ContinuousClock.Instant?
 
     private init() {
         // Ambient: quiet with the silent switch on, and it never stops the user's music.
@@ -34,13 +44,36 @@ final class PanSounds: @unchecked Sendable {
 
     func play(_ effect: Effect, volume: Float = 1) {
         guard Self.isEnabled else { return }
+        queue.async { [self] in start(effect, volume: volume) }
+    }
+
+    func playHandToss(volume: Float) {
+        guard Self.isEnabled else { return }
         queue.async { [self] in
-            guard let player = players[effect] ?? Self.load(effect.rawValue, "m4a") else { return }
-            players[effect] = player
-            player.currentTime = 0
-            player.volume = volume
-            player.play()
+            lastSwish = Self.swishes.filter { $0 != lastSwish }.randomElement()
+            if let lastSwish { start(lastSwish, volume: volume) }
         }
+    }
+
+    func playHandLanding() {
+        guard Self.isEnabled else { return }
+        queue.async { [self] in
+            if lastLanding.map({ $0.duration(to: .now) >= .seconds(Self.landingInterval) }) ?? true {
+                lastLanding = .now
+                return start(.landing, volume: 0.7)
+            }
+            lastThud = Self.thuds.filter { $0 != lastThud }.randomElement()
+            if let lastThud { start(lastThud, volume: 1) }
+        }
+    }
+
+    /// Only on `queue`.
+    private func start(_ effect: Effect, volume: Float) {
+        guard let player = players[effect] ?? Self.load(effect.rawValue, "m4a") else { return }
+        players[effect] = player
+        player.currentTime = 0
+        player.volume = volume
+        player.play()
     }
 
     /// The meat on the heat, until told otherwise. Zero fades it out and then stops it, so the audio hardware can rest.
